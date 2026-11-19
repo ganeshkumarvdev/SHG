@@ -1,0 +1,34 @@
+package org.shg.authorization;
+
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@Testcontainers
+class MigrationUpgradeIT {
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17");
+
+    @Test void v2PreservesExistingUserAndAuditHistoryAndRequiresCredentialSetup() {
+        var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        var jdbc = new JdbcTemplate(source);
+        Flyway.configure().dataSource(source).target("1").load().migrate();
+        UUID id = UUID.randomUUID();
+        String existingHash = "{bcrypt}" + "x".repeat(60);
+        jdbc.update("INSERT INTO users(id, login_normalized, password_hash, active) VALUES (?, 'existing-user', ?, TRUE)", id, existingHash);
+        jdbc.update("INSERT INTO audit_logs(id, actor_id, action, entity_type, entity_id, reason) VALUES (?, ?, 'USER_CREATED', 'USER', ?, 'Historical event')",
+                UUID.randomUUID(), id, id);
+        Flyway.configure().dataSource(source).load().migrate();
+        assertEquals(existingHash, jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, id));
+        assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT must_change_password FROM users WHERE id = ?", Boolean.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE entity_id = ?", Integer.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM security_policy_lock", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
+    }
+}

@@ -1,0 +1,113 @@
+# Architecture decisions and client validation register
+
+Status: proposed architecture baseline, 2026-11-11. The current task fixes the technology stack; unresolved business policy remains unresolved. This record does not amend the source BRD.
+
+Implementation update (2026-11-19): Java 17 / Boot 4.1.2 / approved JUnit 6 foundation now includes V1/V2 identity/security schema, local bootstrap, JSON cookie sessions with CSRF/revocation, guarded user/role/scope administration and audit. The latest Maven clean verification passes 44 tests including real PostgreSQL scenarios. Initial administration is deliberately organization-scoped and bounded by the operator's own organization permissions; bootstrap defaults to USER_MANAGE/ROLE_MANAGE/GROUP_ASSIGN and allows additional rights only through explicit local operator selection. These implementation defaults require client/security review before production; they do not settle financial authority, dual control, reset delivery or other unresolved client questions. Current operational contracts: [AUTHENTICATION.md](../../backend/AUTHENTICATION.md).
+
+## Decisions
+
+| ID | Decision / status | Rationale and consequence |
+|---|---|---|
+| ADR-01 | Modular monolith, selected | One Java 17/Boot 4 application and PostgreSQL transaction boundary suit initial scale; package ownership supports later growth |
+| ADR-02 | Java 17 + Boot 4.1.2 baseline, selected | Exact stable baseline from inspected official documentation; Framework/Security 7 and persistence dependencies follow Boot BOM; runtime proof still required |
+| ADR-03 | JUnit 6, approved 2026-11-19 | User explicitly approved JUnit 6 for unit and integration tests; Java 17 and Boot 4 remain fixed; use Boot-managed dependencies |
+| ADR-04 | Session cookie + CSRF, recommended | Same-origin Angular/Nginx enables straightforward revocation and avoids bearer-token storage; restart logout initially accepted only as a proposal |
+| ADR-05 | Dynamic role permissions with role-bound scope, selected | Prevent cross-group access and cross-role scope escalation; admin is configurable, not omnipotent by name |
+| ADR-06 | Loan-first financial locking, recommended | Serializes competing approvals, amendments, reversals and closure; transactions and unique constraints guarantee one original posting |
+| ADR-07 | Immutable approved history, selected | Reversals compensate, corrections retain revisions; no silent financial update/delete |
+| ADR-08 | Bank schedules as input, selected | No invented interest or allocation algorithms; automated generation awaits confirmed terms |
+| ADR-09 | Manual evidence reconciliation initially, recommended | Closure requires reconciliation; automated bank statement import remains later BRD scope |
+| ADR-10 | PostgreSQL normalized model and Flyway, selected | Relational integrity, role/assignment history and auditable schema evolution; Hibernate validate only |
+| ADR-11 | Private evidence volume, recommended | Operational simplicity on VPS; typed links, quarantine and backups required; object storage later |
+| ADR-12 | Durable notification jobs within DB, recommended | Approval atomically creates notification intent; retry after commit avoids loss/duplicate delivery without broker |
+| ADR-13 | Repayment subledger, selected scope | Records approved bank repayments and reversals; does not invent full general accounting or savings cashbook |
+| ADR-14 | INR and Asia/Kolkata business dates, proposed | Matches BRD currency/context; UTC event instants; client must approve date/cutoff policy |
+| ADR-15 | No new application/build files, completed task boundary | This stage delivers 11 Markdown documents only; no controllers, services, entities, repositories, migrations or frontend |
+
+## Conflicts and gaps in the BRD
+
+| Source | Issue | Resolution / action |
+|---|---|---|
+| §1 versus §24 | Boot 4.x versus Boot 3.x | Explicit current instruction and §1 prevail: Boot 4; preserve source BRD and request owner correction |
+| Original fixed testing stack | JUnit 5 versus Framework 7 integration requirement | Resolved 2026-11-19: user approved JUnit 6; no Java/Boot change |
+| §3.2 versus §14 | Reconciliation later, yet closure requires it | Propose manual statement/evidence review initially; automatic import later |
+| §11.1 versus §11.4 | Initial SUBMITTED versus DRAFT lifecycle | Direct submit supported; draft UI/storage optional; neither changes balances |
+| §§7.1/7.3 | Group status lists differ | Propose Draft/Active/Inactive/Closure Pending/Closed, final transitions require client agreement |
+| §§9/12 | Overdue listed as loan status | Store lifecycle separately from computed overdue indicator; no competing balance/status truth |
+| §§6/7 | District/Block/Village versus State/Panchayat fields | Flexible geography tree, allowed levels/parentage must be confirmed |
+| §19.4 | Pooling mentioned as future scaling | Use bounded connection pooling from first deployment |
+| §1 | Monitoring mentions log4j ambiguously | Confirm Log4j2 requirement; no mixed logging providers or claim logs replace monitoring |
+| §21 phase 3 | Installment generation listed without formulas | Bank schedule entry first; generation blocked until bank-approved rules |
+
+## Important assumptions, not confirmed business rules
+
+- Single organization with multiple SHG groups; no multi-tenant organization isolation claimed.
+- Registered users up to 500; concurrent sessions/throughput unknown. Typical group size is not a validation cap.
+- Member registration does not create a login. Member login/savings/internal loans/offline/SMS/WhatsApp are deferred under BRD §3.2 unless scope changes.
+- Multiple historical loans and membership/assignment periods are retained; simultaneous active loans, multiple leaders and cross-group membership constraints await confirmation.
+- Self-approval is prohibited. Stronger submitter/verifier/approver independence is proposed and not an assumed client staffing arrangement.
+- Financial officiality begins at authorized approval; the system is monitoring external bank records, not executing bank transfers. Field cash collection, if required, adds custody/accounting requirements.
+- Initial full reversal, no unapplied overpayment posting and no closed-loan mutation are conservative proposed gates, not invented bank repayment rules.
+
+## Client question register
+
+| ID | Question | Owner / blocks |
+|---|---|---|
+| Q01 | Confirm CO/CRP meanings, exact Assistant duties and staff escalation chain | Client operations; role templates |
+| Q02 | Which roles may submit, verify, return, reject, approve, reverse and reconcile? Must all three actors differ? | Finance/security; financial permissions and workflow activation |
+| Q03 | Can a group have multiple leaders, and must leaders be active members? How are vacancies handled? | Client; assignment constraints |
+| Q04 | Can members belong to multiple groups concurrently? Which identifiers identify duplicate people? | Client; membership/identity constraints |
+| Q05 | Are member login, savings, internal loans, offline, SMS/WhatsApp required now? | Product; release scope |
+| Q06 | Confirm State/Panchayat hierarchy, organization boundaries and descendant-area visibility | Client/security; geography, isolation, tenancy |
+| Q07 | Provide bank schedules/terms and allocation priority, component split, rounding, day-count, penalties, grace and rescheduling rules | Bank/finance; financial schema/calculation activation |
+| Q08 | Are partial, advance and excess payments allowed? How are credits, refunds and settlement differences treated? | Bank/finance; allocation/reversal model |
+| Q09 | Can a group have multiple active loans, or staged disbursements? Are sanctioned/disbursed constraints always valid? | Bank/client; loan activation/schema |
+| Q10 | Direct-to-bank payment or cash collected by staff? Required receipts, custody, deposit and discrepancy process? | Client finance; cashbook boundary and proof controls |
+| Q11 | Which proof is mandatory by payment mode, who checks it, and what is the external-reference uniqueness namespace? | Bank/finance; duplicates/evidence |
+| Q12 | Are full/partial reversals allowed, who independently authorizes them, and are there closed-period/closed-loan restrictions? | Finance; reversal final schema |
+| Q13 | What bank statement/closure proof establishes reconciliation and closure? How are discrepancies resolved and loans reopened? | Bank/client; closure implementation |
+| Q14 | Can group closure occur with outstanding loans/other obligations? What prevents later entries? | Client; group lifecycle |
+| Q15 | Exact reports, PDF/XLSX/CSV layouts, Tamil fonts, reporting date basis and field-level privacy? | Client/report consumers; exports |
+| Q16 | Reminder frequency, quiet hours, escalation, timezone, cutoff and holidays? | Operations; reminders/overdue |
+| Q17 | Privacy purpose, consent/other basis, retention, access, export and incident policies? | Client/privacy owner; production release |
+| Q18 | Login identifier, password reset delivery/identity verification, MFA, session expiry and administrator recovery policy? | Client/security; authentication release |
+| Q19 | Required concurrency, data volumes, p95 latency, uptime, RPO/RTO, backup retention, support owner and budget? | Operations/client; deployment sizing and release |
+| Q20 — resolved | Use JUnit 6 for unit and integration tests? | Approved by user on 2026-11-19; Java 17 and Boot 4 reaffirmed |
+| Q21 | Does log4j mean Log4j2 is mandatory, and where must logs/alerts be retained? | Technical/operations owner; logging setup |
+| Q22 | Idempotency retry/retention window, bank-reference normalization, sensitive grant delegation and dual control policy? | Finance/security; duplicate and privilege controls |
+
+Questions Q01–Q19 carry forward all BRD §23 topics and add operational precision. Q20–Q22 arise from technology compatibility and integrity/security design. Missing answers block dependent implementation, not unrelated documentation.
+
+## Major risks and responses
+
+| Risk | Response / remaining dependency |
+|---|---|
+| Wrong bank balance from guessed formulas | No automatic formula/allocation; bank-approved fixtures and evidence |
+| Duplicate/concurrent postings | Durable idempotency, unique posting keys, stable loan locks and real database race tests |
+| Unauthorized group access | Role-bound scope at every query/command/export/evidence path; current authorization on replay |
+| Privilege escalation/self-approval | Delegation ceilings, immutable actor history and separate financial permission checks |
+| Approval evidence overwritten or deleted | Version/hash pinning, typed links, private storage, retention controls |
+| Discrepancy hidden by cached balance | Rebuildable projections, ledger/allocation reconciliation and separate bank observations |
+| VPS failure / backup unusable | Off-host encrypted DB/evidence backups and measured restore drills; RPO/RTO outstanding |
+| Dependency/runtime mismatch | JUnit 6 decision approved; Java 17 smoke build and effective dependency evidence still required |
+
+## Next implementation phase
+
+1. Validate remaining client questions, especially Q02/Q06–Q13/Q17–Q19, and record signed-off policy outcomes. Q20 is resolved by the user's JUnit 6 approval. Correct BRD §24 through its owner.
+2. Initialize with Java 17, Boot 4 and approved JUnit 6. Validate managed dependencies, springdoc and PostgreSQL/Flyway support; pin wrapper, plugins and images. Do not change Java/Boot to bypass environment issues.
+3. Initialize Maven source layout and minimal environment configuration. Implement authentication, account lifecycle, dynamic roles and role-bound scope, audit/error/localization foundation, plus their Flyway migrations and isolation tests.
+4. Deliver geography/group/member/assignment vertical slice with adversarial cross-group tests before bank/financial APIs.
+5. Only after bank policies are approved, implement loan/schedule registration, then submission → verification → approval/ledger → reversal/reconciliation/closure with transaction and race tests.
+6. Complete reports/reminders, operational CI/CD, hardening, load tests and database/evidence restore acceptance before production.
+
+This proposal was presented in the conversation before documentation creation. No new approval is required merely to read/review these documents; implementation is a subsequent task.
+
+## Verification sources
+
+Sources checked on 2026-11-11; rolling documentation can change, so record an effective dependency tree at initialization.
+
+- [Spring Boot requirements](https://docs.spring.io/spring-boot/system-requirements.html) and [managed dependency coordinates](https://docs.spring.io/spring-boot/appendix/dependency-versions/coordinates.html): chosen Java/Boot baseline and BOM approach.
+- [Framework 7 TestContext support](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/support-classes.html): JUnit integration gate.
+- [springdoc matrix](https://springdoc.org/#what-is-the-compatibility-matrix-of-springdoc-openapi-with-spring-boot): Boot 4.1/springdoc compatibility family.
+- [Spring Security CSRF](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) and [password storage](https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html): SPA session protections and adaptive hashes.
+- [PostgreSQL 17 numeric types](https://www.postgresql.org/docs/17/datatype-numeric.html) and [explicit locks](https://www.postgresql.org/docs/17/explicit-locking.html): exact decimal storage and database locking mechanisms. The particular schema/locking protocol is this project's proposal and must be tested.

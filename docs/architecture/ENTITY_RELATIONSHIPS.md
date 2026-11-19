@@ -1,0 +1,79 @@
+# Entity relationships
+
+Status: logical design proposal. Refer to [database design](DATABASE_DESIGN.md) for fields, constraints and supporting entities. Diagrams describe cardinality, not permission inheritance. No JPA mappings or migration files are generated.
+
+## Identity and organizational scope
+
+```mermaid
+erDiagram
+    USERS ||--o{ USER_ROLES : receives
+    ROLES ||--o{ USER_ROLES : defines
+    ROLES ||--o{ ROLE_PERMISSIONS : grants
+    PERMISSIONS ||--o{ ROLE_PERMISSIONS : catalogues
+    USERS ||--o{ USER_GROUP_ASSIGNMENTS : holds
+    ROLES ||--o{ USER_GROUP_ASSIGNMENTS : bounds
+    SHG_GROUPS ||--o{ USER_GROUP_ASSIGNMENTS : scopes
+    USERS ||--o{ USER_GEOGRAPHY_ASSIGNMENTS : holds
+    ROLES ||--o{ USER_GEOGRAPHY_ASSIGNMENTS : bounds
+    GEOGRAPHICAL_UNITS ||--o{ USER_GEOGRAPHY_ASSIGNMENTS : scopes
+    USERS ||--o{ USER_ORGANIZATION_ASSIGNMENTS : holds
+    ROLES ||--o{ USER_ORGANIZATION_ASSIGNMENTS : bounds
+    GEOGRAPHICAL_UNITS o|--o{ GEOGRAPHICAL_UNITS : parents
+    GEOGRAPHICAL_UNITS ||--o{ SHG_GROUPS : locates
+    MEMBERS o|--o| USERS : optionally_links
+    MEMBERS ||--o{ GROUP_MEMBERSHIPS : joins
+    SHG_GROUPS ||--o{ GROUP_MEMBERSHIPS : contains
+```
+
+A user may have many roles and scoped grants, but each grant binds one role to one scope and validity interval. Every access requires an effective user-role assignment as well as a scope grant for that role. A member can exist with no account; an account may have no member link. Parentless geographical roots are permitted, cycles are forbidden, and exact State/Panchayat inclusion awaits confirmation. Membership and assignment histories are independent of current group staff displays.
+
+## Loans and approved repayment history
+
+```mermaid
+erDiagram
+    BANKS ||--o{ BANK_BRANCHES : contains
+    BANK_BRANCHES ||--o{ SHG_LOANS : lends
+    SHG_GROUPS ||--o{ SHG_LOANS : borrows
+    SHG_LOANS ||--o{ LOAN_TERM_VERSIONS : retains
+    SHG_LOANS ||--o{ LOAN_SCHEDULE_VERSIONS : retains
+    LOAN_TERM_VERSIONS ||--o{ LOAN_SCHEDULE_VERSIONS : informs
+    LOAN_SCHEDULE_VERSIONS ||--o{ LOAN_SCHEDULES : contains
+    SHG_LOANS ||--o{ REPAYMENT_SUBMISSIONS : receives
+    REPAYMENT_SUBMISSIONS ||--o{ REPAYMENT_SUBMISSION_REVISIONS : retains
+    REPAYMENT_SUBMISSION_REVISIONS ||--o{ PAYMENT_VERIFICATIONS : reviewed
+    REPAYMENT_SUBMISSION_REVISIONS ||--o{ PAYMENT_APPROVALS : decided
+    PAYMENT_VERIFICATIONS ||--o{ PAYMENT_APPROVALS : supports
+    PAYMENT_APPROVALS ||--o| FINANCIAL_LEDGER_ENTRIES : posts
+    FINANCIAL_LEDGER_ENTRIES ||--o{ REPAYMENT_ALLOCATIONS : distributes
+    LOAN_SCHEDULES ||--o{ REPAYMENT_ALLOCATIONS : receives
+    FINANCIAL_LEDGER_ENTRIES o|--o| FINANCIAL_LEDGER_ENTRIES : compensates
+    FINANCIAL_LEDGER_ENTRIES ||--o{ PAYMENT_REVERSALS : requested
+    SHG_LOANS ||--o{ LOAN_CLOSURES : reviewed
+    LOAN_CLOSURES ||--o{ LOAN_CLOSURE_REVIEWS : retains
+    SHG_LOANS ||--o{ BANK_BALANCE_OBSERVATIONS : evidences
+    BANK_BALANCE_OBSERVATIONS ||--o{ RECONCILIATION_REVIEWS : reviewed
+```
+
+Approval decisions include rejects/returns, so many have no posting. Exactly one original posting exists for an approved submission; a compensating posting references the original and an authorized reversal decision, not a second payment approval. The diagram's approval-to-posting relation applies to original payment postings. Full reversal is the proposed initial model; partial reversal requires a different cap/uniqueness design and client confirmation.
+
+Each allocation references one installment and one ledger posting of the same loan. Many payments may fund one installment, and one approved payment may fund many installments. All allocations preserve principal/interest/charge components. No allocation algorithm is implied by this relationship. Schedule revisions do not mutate referenced historical installments.
+
+## Evidence and operational records
+
+```mermaid
+erDiagram
+    REPAYMENT_SUBMISSION_REVISIONS ||--o{ REPAYMENT_EVIDENCE : attaches
+    ATTACHMENTS ||--o{ REPAYMENT_EVIDENCE : stores
+    LOAN_CLOSURES ||--o{ CLOSURE_EVIDENCE : attaches
+    ATTACHMENTS ||--o{ CLOSURE_EVIDENCE : stores
+    SHG_GROUPS ||--o{ FOLLOW_UP_ACTIVITIES : tracks
+    SHG_LOANS o|--o{ FOLLOW_UP_ACTIVITIES : concerns
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ AUDIT_LOGS : acts
+```
+
+System-originated audit events may have no human actor and must carry an explicit system identity/action source. Audit entity identifiers are descriptive references rather than a polymorphic integrity mechanism; authoritative financial relationships use real FKs. Attachment links are typed, immutable when used as approved evidence, and never imply public access. Notifications contain minimal text and reauthorize the target record on navigation.
+
+## Aggregate boundaries
+
+Users, groups, members, bank branches, loans, repayment submissions, closure requests and role definitions are independently versioned aggregates. Financial concurrency is coordinated through the loan row even across submission aggregates. Approval is a use case across aggregates within one database transaction. Financial rows survive account deactivation, member exit, scope expiry and loan closure. Relationships must not use cascading removal across these histories.

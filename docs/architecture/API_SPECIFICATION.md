@@ -1,0 +1,117 @@
+# REST API specification proposal
+
+Status: initial contract catalogue, not implemented endpoints or a finalized machine-readable OpenAPI file. Source: BRD workflows and the current architecture. Final request schemas for bank rules are gated by client answers. Base path `/api/v1`; JSON DTOs with Jakarta validation. OpenAPI/Swagger will describe actual implemented routes, session/CSRF requirements, permissions, errors and examples; no generated entity schemas.
+
+Implementation update (2026-11-19): the account/session/administration subset is now implemented. See [current runtime contracts](../../backend/AUTHENTICATION.md) for exact DTOs and authorization. Bootstrap is local/non-web, users receive temporary passwords requiring change, role grants and their scopes are created atomically, and revocation uses `/role-assignments/{assignmentId}/revocation`. Proposed reset, standalone scope-assignment, group/member and financial routes in the catalogue below are not enabled. Public Swagger remains disabled pending deployment controls.
+
+## Common contract
+
+UUID identifiers; ISO `YYYY-MM-DD` business dates; UTC ISO-8601 instants; decimal money strings such as `"2000.00"` plus `currency: "INR"`. Do not use JSON binary floating-point values for money. Explicit input scale/range checks. Locale through Accept-Language (`ta`/`en`) and user preference; stable error codes, permission codes and enum values remain language-neutral.
+
+Pagination proposal: `page` zero-based, default size 20, maximum 100, allowlisted sort columns plus stable ID tie-breaker. Response `{items,page,size,totalElements}`; totals are scoped before aggregation. Bounded date ranges for reports. Never echo unrestricted user-supplied SQL/sort expressions. Mutable responses carry `version`; commands include expected version. Stale version returns 409. Financial commands require `Idempotency-Key`; replays obey the workflow policy and current authorization.
+
+Success: 200 read/update/decision, 201 creation with Location, 202 queued export/reset, 204 logout/deactivation where applicable. Session expiry uses 401 JSON, not an HTML login redirect. 403 means authenticated but denied permission/CSRF; inaccessible resource IDs use consistent 404. 400 malformed/validation errors; 409 state, duplicate or idempotency conflict; 413 size, 415 unsupported media, 429 rate limit with Retry-After. 503 for temporary dependencies/lock retry exhaustion; never report success after rollback.
+
+Central error format is ProblemDetail (`application/problem+json`) with `type`, `title`, `status`, safe `detail`, `instance`, stable `code`, `correlationId` and optional `fieldErrors`. No stack traces, SQL, secrets or out-of-scope record descriptions. All endpoints below also require valid account, applicable scope and state checks; a permission label alone is insufficient.
+
+## Authentication and administration
+
+| Method / route | Purpose / DTO | Guard |
+|---|---|---|
+| GET /auth/csrf | Return materialized CSRF token/header name; no-store | Narrow bootstrap access |
+| POST /auth/login | `{login,password}` → session and safe account summary | CSRF, rate limit, generic failures |
+| POST /auth/logout | Invalidate session; fetch fresh CSRF afterwards | CSRF |
+| GET /auth/me | Identity, effective scoped capability summary, language | Authenticated; UI hints are not authorization |
+| POST /auth/password-reset-requests | `{login}` → generic accepted | Rate limit; delivery policy required |
+| POST /auth/password-resets | `{token,newPassword}` | Single-use token, CSRF policy |
+| POST /auth/password-changes | `{currentPassword,newPassword}` | Authenticated, reauthentication |
+| GET, POST /users | Paged accounts / provision account | USER_MANAGE and delegation scope |
+| GET, PATCH /users/{id} | Safe profile / permitted fields plus version | USER_MANAGE; constrained self-profile separately |
+| POST /users/{id}/deactivation | Reason/version; preserve history | USER_MANAGE; protect last admin |
+| POST /users/{id}/activation | Reason/version | USER_MANAGE |
+| GET, POST /roles | Role catalogue / create named role | ROLE_MANAGE |
+| PATCH /roles/{id} | Name/enabled/version, no executable policy expression | ROLE_MANAGE/delegation ceiling |
+| GET /permissions | Server-supported catalogue | ROLE_MANAGE |
+| PUT /roles/{id}/permissions | Permission IDs, reason, version | ROLE_MANAGE/delegation ceiling |
+| POST /users/{id}/role-assignments | Role and effective dates, reason | ROLE_MANAGE |
+| POST /users/{id}/scope-assignments | Role ID, GROUP/GEOGRAPHY/ORGANIZATION target, validity | GROUP_ASSIGN plus grant authority; organization grants elevated |
+| POST /users/{id}/assignments/{assignmentId}/end | Effective end and reason/version | Same guarded grant authority |
+
+No arbitrary delete of historical role/assignment actions. Password-reset routes remain disabled until secure delivery/identity verification is defined.
+
+## Master data, groups, members and loans
+
+| Method / route | Purpose | Guard |
+|---|---|---|
+| GET, POST /geographical-units | Scoped hierarchy / create | View scope; GEOGRAPHY_MANAGE for writes |
+| PATCH /geographical-units/{id} | Controlled metadata/parent changes | GEOGRAPHY_MANAGE; audit access impact |
+| GET, POST /groups | Scoped search / create | GROUP_VIEW / GROUP_CREATE |
+| GET, PATCH /groups/{id} | Group profile / approved editable fields | GROUP_VIEW / GROUP_UPDATE |
+| POST /groups/{id}/status-changes | Reason, target status, version | GROUP_UPDATE and lifecycle policy |
+| GET /groups/{id}/members | Scoped membership list with limited DTO | MEMBER_VIEW |
+| GET, POST /members | Scoped search / person registration | MEMBER_VIEW / MEMBER_CREATE |
+| GET, PATCH /members/{id} | Permitted personal fields / update | MEMBER_VIEW / MEMBER_UPDATE |
+| POST /groups/{id}/memberships | Member ID, joining date | MEMBER_CREATE or agreed membership permission |
+| POST /groups/{id}/memberships/{membershipId}/exit | End date/reason/version | MEMBER_UPDATE; preserve history |
+| GET, POST /banks | Bank master | Authorized reference view / BANK_MANAGE write |
+| GET, POST /banks/{id}/branches | Branch master | Authorized reference view / BANK_MANAGE write |
+| PATCH /banks/{id}, /branches/{id} | Master corrections/deactivation | BANK_MANAGE |
+| GET, POST /groups/{id}/loans | Loan list / bank loan registration | LOAN_VIEW / LOAN_CREATE |
+| GET, PATCH /loans/{id} | Loan details / draft fields only | LOAN_VIEW / LOAN_UPDATE |
+| POST /loans/{id}/term-versions | Retained bank terms/evidence/effective date | LOAN_UPDATE; amendment policy |
+| POST /loans/{id}/activation | Validated terms and bank schedule | LOAN_UPDATE; policy gates |
+| GET /loans/{id}/schedules | Applicable/history schedule and derived due amounts | LOAN_VIEW |
+| POST /loans/{id}/schedule-versions | Explicit bank-issued installments/evidence | LOAN_SCHEDULE_MANAGE; no assumed generator |
+
+Member self-service routes are deferred; do not expose group member list through a future self-profile permission. Geography and master read permissions need final catalogue review rather than anonymous access.
+
+## Repayment and evidence operations
+
+| Method / route | Purpose | Guard |
+|---|---|---|
+| POST /loans/{id}/repayments | Submit PaymentSubmission DTO | REPAYMENT_RECORD; idempotent |
+| GET /repayments, /repayments/{id} | Scoped queue / retained revisions and decisions | REPAYMENT_VIEW proposed |
+| POST /repayments/{id}/corrections | New revision from returned item | REPAYMENT_RECORD; expected version |
+| POST /repayments/{id}/verifications | Verify exact revision/evidence | REPAYMENT_VERIFY; separation of duties |
+| POST /repayments/{id}/returns | Stage, reason, revision/version | REPAYMENT_RETURN plus stage authority |
+| POST /repayments/{id}/rejections | Stage, reason, revision/version | REPAYMENT_REJECT plus stage authority |
+| POST /repayments/{id}/approvals | Verified revision/version, validated allocations, reason/reference | REPAYMENT_APPROVE; idempotent, not own submission |
+| POST /repayments/{id}/reversal-requests | Reason/evidence/original posting | REPAYMENT_REVERSE_REQUEST |
+| POST /reversal-requests/{id}/approvals | Version/reason | REPAYMENT_REVERSE_APPROVE; compensating posting |
+| POST /reversal-requests/{id}/rejections | Reason/version | Reversal review authority |
+| POST /repayments/{id}/revisions/{revision}/attachments | Multipart quarantined evidence | REPAYMENT_RECORD plus revision editability |
+| GET /attachments/{id}/status | Processing state | Parent authorization, uploader visibility policy |
+| GET /attachments/{id}/content | Authorized CLEAN evidence download | Parent view and sensitive evidence policy |
+| GET /loans/{id}/ledger | Immutable original/reversal/net history | LOAN_VIEW; field restrictions |
+
+`PaymentSubmission` fields: paymentDate, amount, currency, mode, optional bankReference/receiptReference, attachmentIds, remarks. Loan is the URL parent; submittedBy/status/balance are server-derived. Verification DTO: revisionId, expectedVersion, evidence acknowledgement/reference. Approval allocation DTO: scheduleId and decimal principal/interest/charges. Caller-proposed allocation is untrusted and validated against confirmed policy. Server-generated allocation is not selected until rules exist.
+
+Approval response: submissionId, revisionId, state, version, approvalId, ledgerEntryId, approvedAt, allocation summary and balance snapshot with `asOf`/basis labels. Pending operations never return an official paid balance. No PUT/PATCH/DELETE endpoint for approved financial records. The DTO must not imply bank settlement equivalence.
+
+## Closure, monitoring and reporting
+
+| Method / route | Purpose | Guard |
+|---|---|---|
+| POST /loans/{id}/bank-balance-observations | Retain manually evidenced bank figure/date | Proposed reconciliation capture authority |
+| POST /loans/{id}/reconciliation-reviews | Compare evidence/subledger, retain result | Proposed independent reconciliation review authority |
+| GET /loans/{id}/reconciliation-reviews | Evidence/history, no automatic adjustment | LOAN_VIEW with sensitive-data policy |
+| POST /loans/{id}/closure-requests | Bank reference/date, evidence, reconciliation reference | LOAN_CLOSURE_REQUEST |
+| POST /closure-requests/{id}/verifications | Verify exact evidence/version | LOAN_CLOSURE_VERIFY |
+| POST /closure-requests/{id}/approvals | Recheck eligibility and close atomically | LOAN_CLOSURE_APPROVE; idempotent |
+| POST /closure-requests/{id}/rejections | Reason/version | Closure decision authority |
+| POST /closure-requests/{id}/returns | Reason/version; evidence correction requires re-verification | Closure review authority |
+| POST /closure-requests/{id}/attachments | Typed quarantined closure evidence | LOAN_CLOSURE_REQUEST and editable request |
+| GET, POST /groups/{id}/follow-ups | History / contact, visit, outcome, next date | Scoped view / FOLLOWUP_RECORD |
+| GET /notifications | Own inbox, bounded paging | Current recipient only |
+| POST /notifications/{id}/read | Mark own notification read | Current recipient only |
+| POST /groups/{id}/reminders | Enqueue permitted reminder | REMINDER_SEND; cadence/deduplication policy |
+| GET, PUT /notification-settings | Preferences; operational cadence/escalation rules separately guarded | Own preference / NOTIFICATION_CONFIGURE |
+| GET /dashboards/summary | Role-neutral scoped metrics/filters | REPORT_VIEW; no implicit Admin bypass |
+| GET /reports/{reportCode} | Allowlisted report/filter/projection | REPORT_VIEW and scope |
+| POST /report-exports | ReportCode, filters, PDF/CSV/XLSX, locale | REPORT_EXPORT; bounded resource use |
+| GET /report-exports/{id}, /report-exports/{id}/content | Status / private generated artifact | Owner and current report scope; expiry |
+| GET /audit-events | Scoped, redacted audit search | AUDIT_VIEW |
+
+Report codes cover BRD §16: groups/members/group loans/history; active/closed/upcoming/overdue/outstanding/disbursement; daily/monthly/pending/approved/rejected/reversed repayments; CO/Assistant/CRP activity, follow-up and user activity. Dates distinguish payment date, approval timestamp and posting effective date explicitly. PDF/XLSX rendering libraries are deferred until real templates and Tamil font/export requirements are confirmed. Generated downloads require the same privacy policy as their source.
+
+Reconciliation permissions and several proposed view/return/reversal/closure permissions are additions for client review, not granted by default. No savings/internal loan/offline/SMS APIs are introduced. Final OpenAPI acceptance requires schema validation, authorization examples, negative tests and exact field limits.

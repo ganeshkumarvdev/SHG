@@ -1,0 +1,77 @@
+# Backend package structure
+
+Status: proposed, documentation only. Source: BRD §§3–18 and the current task. A single Maven application is sufficient initially; package modules are logical boundaries, not separate deployables. `org.shg` is a placeholder pending confirmation of the organization's owned reverse-domain name.
+
+```text
+org.shg
+  bootstrap
+  authentication
+  authorization
+  users
+  roles
+  geography
+  groups
+  members
+  banking
+  loans
+  schedules
+  repayments
+  verification
+  approval
+  ledger
+  followup
+  notifications
+  closure
+  reports
+  audit
+  attachments
+  shared
+```
+
+| Module | Owns | Published business contract / dependency |
+|---|---|---|
+| authentication | Login, logout, reset tokens, session lifecycle | Uses users credential/status contract; never returns hashes |
+| authorization | Access decisions, effective-dated scope grants, policy evaluation | Reads roles, users, geography, group/member identity projections |
+| users | Accounts, activation, language preference, member-account link | Account/status lookup and administration |
+| roles | Roles, permission catalogue, role-permission mappings, user-role assignments | Effective permission lookup; guarded administration |
+| geography | Unit hierarchy and ancestry | Validated ancestry lookup; no user grants |
+| groups | SHG identity, lifecycle | Group identity/state lookup; staff scope belongs to authorization |
+| members | Person profiles and dated group memberships | Personal/limited member projections; account optional |
+| banking | Banks and branches | Branch validation and bank metadata |
+| loans | Registered bank loans, retained term revisions | Loan locking, terms, activation; references group and branch IDs |
+| schedules | Versioned bank schedules, installments | Validate and apply allocations against a schedule version |
+| repayments | Submission identities, immutable submitted revisions, correction lineage | Submit and retrieve current revision/state |
+| verification | Verification, rejection and return history | Verify a specific submitted revision |
+| approval | Approval decisions, reversal orchestration, financial idempotency | Coordinates repayments, loans, schedules, ledger, audit, notifications |
+| ledger | Immutable approved repayment postings and compensations | Posting/reconciliation projections; no arbitrary balance setter |
+| followup | Visits, contacts, outcomes, next action | Scoped activity commands and queries |
+| notifications | In-app inbox, preferences, reminder rules, durable delivery work | Transactional enqueue and idempotent processing |
+| closure | Evidence, review, closure decisions | Coordinates loan lock, repayment checks and reconciliation |
+| reports | Dashboard, query projections and controlled exports | Read-only scoped queries, no domain state mutation |
+| audit | Append-only actor/action snapshots | Transactional append; separate read permission |
+| attachments | Private storage metadata, quarantine, authorized retrieval | Evidence reference validation, no public storage URLs |
+| bootstrap | Application entry point and environment wiring | Configuration only; no business decisions |
+| shared | Error envelope, clock, correlation ID, basic value types | Must not become a general service/repository dumping ground |
+
+Within a business module use `api` (controllers and request/response DTOs), `service` (use cases and transaction boundaries), `domain` (entities, value types and state rules), and `repository` (JPA persistence). Add a small `contract` package only for an actual cross-module service/projection. Do not create empty layers, generic base services, repositories per DTO, or interfaces with a single implementation without a concrete need.
+
+## Allowed dependencies
+
+Controllers call their use-case services. Cross-module use cases reference contracts and scalar IDs, not repositories or mutable entities. Financial orchestration belongs to approval; ledger and schedules do not call approval. Notifications/audit are downstream append contracts and must not call financial mutation services. Avoid cyclic service dependencies. Database foreign keys across modules remain necessary for integrity; logical encapsulation does not remove relational constraints.
+
+Reporting may use explicit SQL/JPA projections spanning tables under reviewed ownership contracts. Every such query starts with the same backend authorization predicate; it is not a repository bypass for unscoped access. Do not add Spring Modulith or an architecture framework simply to enforce package conventions initially.
+
+## Coding standards
+
+- Constructor injection; no field injection. Immutable request/response DTOs where useful, including Java 17 records. Jakarta persistence and validation namespaces.
+- DTOs at HTTP boundaries; entities never serialized. Explicit writable fields prevent mass assignment of actor, group scope, status, approval or balance.
+- Service-level transactions; orchestration and participants share the same transaction. Avoid self-invocation pitfalls and `REQUIRES_NEW` for financial audit/posting.
+- Small focused services, explicit state transitions, named permission checks, no business calculations in controllers or repositories.
+- Bean Validation for shape/ranges; service checks for cross-record rules; database constraints for final integrity.
+- Centralized exception mapping to stable problem codes, correlation IDs and field errors. No SQL/stack trace disclosure.
+- Explicit fetch plans, bounded pagination, read projections, `open-in-view=false`, optimistic versions for editable records; locks for serialized financial decisions.
+- Monetary `BigDecimal` from decimal strings, never double; explicit scale and approved rounding policy. No invented interest strategy.
+- UTC `Instant` for events; `LocalDate` for bank dates; injected clock for deterministic tests. English permission codes and stable error codes, localized Tamil/English messages.
+- Tests mirror business risks and module contracts, rather than getters or framework internals. See [testing strategy](TESTING_STRATEGY.md).
+
+No source tree is created at this stage. Next implementation begins with dependency compatibility, authentication, RBAC and isolation, not repayment calculations.

@@ -1,0 +1,74 @@
+# System architecture
+
+Status: architecture proposal, 2026-11-11. Source: [complete BRD v1.1](../SHG_Management_System_BRD_v1.1.md), read through sections 1–24. The current task overrides conflicting BRD wording. Business proposals below require validation; no application code or migrations are delivered.
+
+## Repository and skill inspection
+
+The repository initially contained only the BRD under `docs/`. No Maven project, application configuration, deployment files, or applicable AGENTS.md was found in the inspected project/ancestor locations. Preserve the BRD verbatim, including its recorded conflicts. Installed skill directories and plugin-cache SKILL.md inventories were inspected. No Spring Boot, Java, PostgreSQL, security, or backend architecture implementation skill was installed. Available frontend, document, Figma, and system utility skills do not govern this task. The earlier attempted Spring Boot marketplace registration failed; it is not an installed dependency. No skills or libraries were installed.
+
+## Proposed topology
+
+One Maven-built Java 17 Spring MVC application, organized by business domain, one PostgreSQL database, and one deployment unit. Spring Security enforces permissions and record scope. Spring Data JPA/Hibernate persist domain records; Flyway exclusively owns schema changes. Nginx serves the separately built Angular 20 application and proxies `/api`. Initial capacity is 500 registered users, not 500 simultaneous active sessions; concurrent workload is unknown.
+
+```mermaid
+flowchart LR
+    B[Browser / Angular 20] -->|HTTPS same origin| N[Nginx]
+    N -->|REST and session cookie| A[Spring Boot modular monolith]
+    A --> P[(PostgreSQL)]
+    A --> F[Private attachment volume]
+    P --> O[Encrypted off-VPS backups]
+    F --> O
+```
+
+Authentication and authorization are distinct modules. Payment submission, verification, approval, schedules, and ledger have distinct ownership but participate in one local financial transaction when approval changes official balances. No distributed transactions, microservices, message broker, or Kubernetes are justified initially.
+
+## Version policy
+
+| Component | Architecture baseline / constraint |
+|---|---|
+| Java | Exactly 17; compiler release and CI/runtime checks must enforce it |
+| Spring Boot | Select 4.1.2, a stable release observed in official documentation on the inspection date |
+| Framework / Security | 7.x, using the selected Boot BOM; no independent version overrides |
+| JPA, Hibernate, PostgreSQL JDBC, Bean Validation, Flyway | Boot BOM-managed compatible versions, including PostgreSQL Flyway database support |
+| OpenAPI / Swagger | springdoc 3.1.1 pinned at foundation initialization; the published matrix lists the 3.1.x family as Boot 4.1.x-compatible |
+| PostgreSQL | PostgreSQL 17 major proposed; pin a supported patched image/digest after JDBC/Flyway integration validation |
+| Maven | Maven 3.9.x wrapper proposal; pin an exact patch at initialization |
+| Tests | JUnit 6 approved by the user on 2026-11-19 for unit and integration tests; use Boot-managed versions |
+| Mockito / Testcontainers | Boot-managed versions subject to Java 17 smoke tests; do not mix JUnit major BOMs |
+
+The exact Boot baseline does not authorize automatic future minor upgrades. Resolve and record the effective dependency tree, maintenance status, security advisories, Maven patch, database image digest, and Java 17 build/run smoke test at implementation time. No dependency compatibility has been execution-tested here.
+
+Official references: [Boot requirements](https://docs.spring.io/spring-boot/system-requirements.html), [managed dependencies](https://docs.spring.io/spring-boot/appendix/dependency-versions/coordinates.html), [springdoc compatibility matrix](https://springdoc.org/#what-is-the-compatibility-matrix-of-springdoc-openapi-with-spring-boot). These establish the baseline and version-management approach, not a completed project build.
+
+## Domain and consistency boundaries
+
+See [package ownership](BACKEND_PACKAGE_STRUCTURE.md), [database design](DATABASE_DESIGN.md), and [financial workflow](FINANCIAL_WORKFLOW.md). Business operations call module service contracts, never another module's repository or mutable entity. Reporting uses explicitly scoped projections; it cannot write domain tables. The approval orchestrator joins the participating module services in one database transaction. Durable notification rows are created in that transaction; delivery occurs after commit with retry and deduplication.
+
+## Scope and operating assumptions
+
+Initial scope follows BRD §3.1: groups, members, assignments, external bank loans, schedules, repayment workflow, follow-up, in-app notifications, closure, reports, audit, Tamil/English. Member login, savings, internal member loans, offline operation, mobile clients, SMS/WhatsApp, and automated statement import remain later features. Manual bank-evidence reconciliation is necessary for closure in the initial release. This reconciles BRD §3.2 with §14; it does not implement automated bank integration.
+
+Proposed single organization deployment; multiple groups are data scopes, not separate tenants. Client must confirm organization boundaries before schema freeze. Typical 10–12 members per group is sizing information, not an enforced membership limit. UTC instants and Asia/Kolkata business dates are proposed; INR only initially.
+
+## Risks and implementation gates
+
+1. Boot 3 wording in BRD §24 is superseded by the explicit Boot 4 requirement.
+2. The former JUnit 5 conflict is resolved: the user approved JUnit 6 on 2026-11-19. Validate the managed test stack on Java 17 during initialization.
+3. Interest, allocation, grace periods, overpayments, cash collection, reversal and settlement rules must be confirmed before financial schema and endpoints are finalized.
+4. Group scope must hold across detail, list, aggregate, export, attachment, and background-job paths.
+5. A single VPS is a failure domain; off-host backup and demonstrated restore are release gates. Budget and performance targets are unverified.
+
+## Documentation map
+
+| Document | Purpose |
+|---|---|
+| [Package structure](BACKEND_PACKAGE_STRUCTURE.md) | Modules, contracts, coding standards |
+| [Database design](DATABASE_DESIGN.md) | Proposed tables, constraints, indexes, migration policy |
+| [Entity relationships](ENTITY_RELATIONSHIPS.md) | Cardinalities and aggregate boundaries |
+| [RBAC](RBAC_DESIGN.md) | Permissions, scope, administration controls |
+| [Financial workflow](FINANCIAL_WORKFLOW.md) | State transitions and posting integrity |
+| [Security](SECURITY_DESIGN.md) | Session design, uploads, threats |
+| [API specification](API_SPECIFICATION.md) | Proposed REST contracts and errors |
+| [Testing](TESTING_STRATEGY.md) | Compatibility gate and acceptance evidence |
+| [Deployment](DEPLOYMENT_ARCHITECTURE.md) | CI, VPS operations, backups |
+| [Decisions](ARCHITECTURE_DECISIONS.md) | Conflicts, decisions, client questions, next phase |

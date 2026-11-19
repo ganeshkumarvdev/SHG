@@ -1,0 +1,48 @@
+# Dynamic RBAC and record isolation
+
+Status: proposed policy design based on BRD §§4–6. Role names are editable business categories; executable permission codes are a server-supported catalogue. Admin assigns roles and catalogue permissions through guarded application APIs. Creating a permission string does not create an executable capability.
+
+Implementation update (2026-11-19): guarded user/role administration and role-bound dated grants/revocation are implemented. Initial administration requires organization-scoped USER_MANAGE / ROLE_MANAGE / GROUP_ASSIGN as applicable; an operator's delegation ceiling is their current organization-level permissions. Self-grants/self-role edits and self-activation changes are prohibited. Privileged changes serialize on a policy-lock row, protect the last credential-ready access administrator, revoke affected sessions and append audit in the same transaction. The local bootstrap defaults to three administration permissions; additional rights require explicit operator selection. See [runtime policy and setup](../../backend/AUTHENTICATION.md). This is a conservative implementation baseline pending final client privilege/dual-control validation, not automatic authority for every Admin role or geographical role manager.
+
+## Access decision
+
+Allow only when the account is active and there exists an effective role assignment for which **the same role** both grants the requested permission and has an effective scope covering the resource. Also enforce object state, personal-record rules and separation of duties. Default deny. Never form an unrestricted Cartesian product of all roles and all scopes.
+
+Scopes: explicit group, explicit geographical unit (with explicit descendant inclusion), explicit organization-wide grant, or own-member record. Organization scope is separately granted and audited; `Admin` is not an authorization bypass. Validity is proposed as half-open intervals `[from,to)` evaluated by server time; historical assignment gives no present access. Expired/deactivated grants take effect on subsequent requests. Reports requesting historical periods still use current access unless a distinct historical-access policy is approved.
+
+Leader grants are group-only by default. CO, Assistant and CRP can receive explicit groups/areas; neither job title nor village residence grants access. Member self-access derives from the account's member link and whitelisted DTO fields, not general access to every member of that group. Overlapping roles provide access only through a valid permission/scope pair. Group relocation and hierarchy changes require access-impact review and audit because descendant grants may change visibility.
+
+## Proposed role templates, not final entitlements
+
+| Category | Suggested starting capabilities | Scope / limits |
+|---|---|---|
+| Admin | USER_MANAGE, ROLE_MANAGE, GROUP_ASSIGN; operational permissions separately selected | Explicit organization scope; financial approvals separately granted |
+| SHG Leader | GROUP_VIEW, MEMBER_VIEW limited fields, LOAN_VIEW, REPORT_VIEW; REPAYMENT_RECORD optional | Assigned groups only; no self-approval |
+| SHG Member | Proposed MEMBER_SELF_VIEW | Disabled first release; personal DTO only |
+| CO | GROUP_VIEW, LOAN_VIEW, FOLLOWUP_RECORD, REPORT_VIEW | Assigned groups/areas; approval authority unconfirmed |
+| Assistant | GROUP_VIEW, LOAN_VIEW, REPAYMENT_RECORD, proposed REPAYMENT_VIEW | Assigned groups/areas; verification of others requires explicit policy |
+| CRP | GROUP_VIEW, LOAN_VIEW, FOLLOWUP_RECORD, REPORT_VIEW | Assigned groups/areas; no implied verification or approval |
+
+Preserve the BRD catalogue: GROUP_VIEW/CREATE/UPDATE/ASSIGN, MEMBER_VIEW/CREATE/UPDATE, LOAN_VIEW/CREATE/UPDATE, REPAYMENT_RECORD/VERIFY/APPROVE/REJECT, REMINDER_SEND, FOLLOWUP_RECORD, REPORT_VIEW/EXPORT, LOAN_CLOSURE_REQUEST/APPROVE, USER_MANAGE, ROLE_MANAGE. Proposed additions require review: REPAYMENT_VIEW, REPAYMENT_RETURN, REPAYMENT_REVERSE_REQUEST/APPROVE, LOAN_SCHEDULE_MANAGE, LOAN_CLOSURE_VERIFY, AUDIT_VIEW, GEOGRAPHY_MANAGE, BANK_MANAGE, NOTIFICATION_CONFIGURE, MEMBER_SELF_VIEW. Attachment authorization also requires the relevant parent record's view/submit permission.
+
+## Enforcement paths
+
+1. SecurityFilterChain authenticates requests and denies unlisted routes. Login/reset/CSRF bootstrap receive narrowly defined anonymous access; no public financial APIs.
+2. Service-level authorization evaluates permission, matching role scope and object-specific rules for every command/query, including non-HTTP calls.
+3. Repository query predicates constrain results before pagination, counts and aggregates. Never fetch all rows then filter in memory. For child IDs derive loan/group scope from persisted relationships; reject mismatched URL parent/child IDs.
+4. Detail, bulk operations, search suggestions, workflow queues, dashboard counts, attachment downloads and exports use the same predicate. Out-of-scope IDs receive consistent not-found behavior to limit enumeration.
+5. Jobs run with explicit bounded system authority. Each notification/export result remains restricted to the intended recipient. Recheck access when exporting or downloading deferred results.
+
+Session principal identity is not a permanent permission snapshot. Load effective permissions and assignments per request initially; avoid long-lived authority caches. Check account/authorization version each authenticated request; role and assignment changes invalidate affected sessions or their authorization versions. Financial commands recheck authorization and state inside their transaction. A concurrent revocation ordering policy must be specified: proposed mutation holds a shared policy/account guard while revocation obtains the exclusive guard, so revocation commits before any later-authorized command.
+
+## Privilege administration controls
+
+ROLE_MANAGE alone must not permit unrestricted privilege escalation. Define an allowed delegation ceiling and explicit grant authority for organization scope and sensitive permissions. Reject changes exceeding the administrator's delegation authority; ordinary users cannot grant themselves elevation. Protect the last active account able to administer access, and provide an audited out-of-band bootstrap/recovery procedure without checked-in credentials. Exact dual control for high-privilege changes is a client/security decision.
+
+All grants, revocations, role edits and failed sensitive access attempts record actor, effective role/permission, scope, reason and timestamp, avoiding raw secrets. Deactivation invalidates sessions and reset credentials while preserving past decisions. Do not allow role changes to erase who originally submitted a payment.
+
+## Separation of duties
+
+Self-approval is prohibited, including after reassignment or role changes. Compare approver against the immutable original submitter and authors of the approved submitted revision. Proposed stronger default: submitter cannot verify and verifier differs from approver; client must confirm staffing feasibility before activation. Unconfirmed roles receive no verification/approval capability. Reversal and closure require their own permissions and evidence; administrative scope does not bypass these checks.
+
+PostgreSQL row-level security is a possible additional control, not selected for the initial implementation because per-user context and connection-pool cleanup require careful design. Backend scoping, database grants and isolation tests are mandatory regardless. Revisit RLS if the threat model or organization tenancy changes.
