@@ -1,6 +1,10 @@
 # System architecture
 
-Status: architecture proposal, 2026-11-11. Source: [complete BRD v1.1](../SHG_Management_System_BRD_v1.1.md), read through sections 1–24. The current task overrides conflicting BRD wording. Business proposals below require validation; no application code or migrations are delivered.
+Current implementation (2026-11-19): Java 17 / Boot 4.1.2 / JUnit 6 backend includes sessions/RBAC, geography/groups/members, banks/branches, scoped draft loans, immutable bank-term versions and captured bank schedules. V1–V4 are verified against PostgreSQL. Activation, payment/ledger/balance, reporting, closure, frontend and production deployment remain pending. Earlier proposal status statements below are historical.
+
+[Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).
+
+Original proposal status: architecture design, 2026-11-11. Source: [complete BRD v1.1](../SHG_Management_System_BRD_v1.1.md), read through sections 1–24. Current stack decisions override conflicting BRD wording. Business proposals below require validation; the implemented subset is identified above.
 
 ## Repository and skill inspection
 

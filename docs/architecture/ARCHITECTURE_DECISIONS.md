@@ -104,7 +104,18 @@ Questions Q01–Q19 carry forward all BRD §23 topics and add operational precis
 
 This proposal was presented in the conversation before documentation creation. No new approval is required merely to read/review these documents; implementation is a subsequent task.
 
-## Verification sources
+## Implemented financial capture decisions — 2026-11-19
+
+V4 adds banks/branches, scoped draft loans, retained bank terms and captured bank-issued schedules. This advances capture independently of unconfirmed calculation/approval rules. Full contracts and technical limits are in [BANKS_AND_LOANS.md](../../backend/BANKS_AND_LOANS.md). Earlier next-phase statements above record the original proposal; this section describes the current implementation.
+
+- Editable bank references use JPA; append-only financial snapshots use explicit JDBC under the same service-level transaction manager. No mutable entity crosses modules and no extra persistence library is required.
+- All money is exact decimal-string `BigDecimal` / `NUMERIC(19,2)`; input overprecision is rejected. Rates are bank metadata only. Unknown component breakdowns remain null; a supplied complete breakdown must sum exactly to its total.
+- Terms/schedules are immutable from first capture, with database UPDATE/DELETE/TRUNCATE rejection and same-loan composite foreign keys. A correction creates another revision. Registration must commit with initial terms. Effective-as-of-today terms are separate from latest captured terms; schedule latest pointer indicates capture only.
+- Loan registration/term/schedule commands require durable actor/operation/resource retry keys, current authorization before replay and transactional audit/idempotency. Amendments lock the draft loan and check expected version. The existing global policy lock serializes writes conservatively; future throughput requires measurement and reviewed lock refinement.
+- New BANK_MANAGE/LOAN_SCHEDULE_MANAGE/LOAN_ACCOUNT_VIEW capabilities receive no grants automatically. Full account references are independently scoped and excluded from operational audit/replay payloads. Bank master writes need organization scope.
+- A group-local internal registration reference is unique. Real bank-account duplicate normalization, multiple active loans, rate/allocation rules, verified evidence and approval separation remain unresolved. Only drafts/captures are exposed; no official balances, activation, repayments, ledger or closure are implemented. Source reference text is not verified evidence.
+
+## Verification sources (original proposal)
 
 Sources checked on 2026-11-11; rolling documentation can change, so record an effective dependency tree at initialization.
 

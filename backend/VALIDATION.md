@@ -1,6 +1,14 @@
 # Foundation validation — 2026-11-19
 
-## Current result: geography, groups and members passed
+## Current result: banks, draft loans and captured schedules passed
+
+Java 17 `mvnw.cmd -B -ntp clean verify` completed with **BUILD SUCCESS**: **86 tests passed — 23 unit/service/value/password/MVC and 63 PostgreSQL-backed, zero failures/errors/skips**. Boot 4.1.2, JUnit 6, PostgreSQL 17.12, Flyway V1–V4, JPA mappings and the executable JAR build were verified. Reports are under `target/surefire-reports` and `target/failsafe-reports`; the latest command output is `target-loan-verification.log` (generated/ignored).
+
+The new `FinancialFactsTest` has four passing scenarios for exact decimal-string serialization, rejected numeric/negative/exponent/overprecision/overflow inputs, exact versus unknown schedule breakdowns, and bank rate/disbursement metadata consistency. `BankLoanSecurityIT` adds 19 passing scenarios for SQL-scoped count/paging/detail, cross-group account-reference privacy, raw-reference exclusion from audit/replay payloads, exact maximum NUMERIC persistence, draft-only lifecycle, DTO/money/header validation, durable retry conflict/replay/revocation, concurrent identical retries, future-effective retained terms, bank schedule capture, invalid-breakdown/duplicate-row rejection, nested cross-loan IDs and composite foreign keys, snapshot mutation/truncation rejection, audit-failure atomicity for loans and schedules, organization-only bank writes, stale master versions, scoped write denial, competing term revisions, retained schedule correction and deferred initial-terms/local-reference constraints. A final focused `verify` rerun passed all 23 financial tests after strengthening the duplicate-installment fixture to use otherwise valid rows; output is in `target-loan-focused-verification.log`.
+
+Migration testing applies V1→V2→V3→V4 while preserving prior user hashes and audit history. The initial 83-test run passed; after adding the final three financial constraint/concurrency tests, the complete clean build passed all 86. No application logic changed after that build. Source references are captured text, not validated documents. There is no loan activation, payment/ledger/balance, allocation, reconciliation or closure implementation, and these tests do not establish production readiness. No production database, live account or frontend was created. [Current financial capture contract and remaining gates](BANKS_AND_LOANS.md).
+
+## Earlier result: geography, groups and members passed
 
 Java 17 `mvnw.cmd -B -ntp clean verify` completed with **BUILD SUCCESS**: **63 tests passed — 19 unit/service/password/MVC and 44 PostgreSQL-backed; zero failures, errors or skipped tests**. PostgreSQL 17.12 / Flyway V1–V3 / Hibernate mappings and the executable JAR build were verified. The V1→V2→V3 upgrade test preserves prior user/audit history.
 

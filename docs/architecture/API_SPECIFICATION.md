@@ -1,6 +1,10 @@
 # REST API specification proposal
 
-Status: initial contract catalogue, not implemented endpoints or a finalized machine-readable OpenAPI file. Source: BRD workflows and the current architecture. Final request schemas for bank rules are gated by client answers. Base path `/api/v1`; JSON DTOs with Jakarta validation. OpenAPI/Swagger will describe actual implemented routes, session/CSRF requirements, permissions, errors and examples; no generated entity schemas.
+Current financial capture contracts (2026-11-19): bank/branch, draft registration, immutable /term-versions and /schedule-versions APIs are implemented. The runtime contract linked below takes precedence over the early financial catalogue for exact DTOs, retry headers, expected versions and account privacy. Activation, payment/ledger/balance, reports, closure and verified attachments remain unimplemented. Public Swagger remains disabled.
+
+[Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).
+
+Original proposal status: initial contract catalogue, not a finalized machine-readable OpenAPI file. Source: BRD workflows and architecture. Implemented subsets are identified above and in the runtime contracts below. Final approval/allocation rules remain gated by client answers. Base path `/api/v1`; JSON DTOs with Jakarta validation. OpenAPI/Swagger will describe actual implemented routes, session/CSRF requirements, permissions, errors and examples; no generated entity schemas.
 
 Implementation update (2026-11-19): the account/session/administration subset is now implemented. See [current runtime contracts](../../backend/AUTHENTICATION.md) for exact DTOs and authorization. Bootstrap is local/non-web, users receive temporary passwords requiring change, role grants and their scopes are created atomically, and revocation uses `/role-assignments/{assignmentId}/revocation`. Proposed reset, standalone scope-assignment, group/member and financial routes in the catalogue below are not enabled. Public Swagger remains disabled pending deployment controls.
 

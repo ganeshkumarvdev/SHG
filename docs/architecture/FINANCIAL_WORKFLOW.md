@@ -26,6 +26,12 @@ Draft support is optional; direct submission may create the first submitted revi
 
 Record payment date, positive decimal amount, currency, mode, bank reference/receipt when available, private evidence links and remarks. Actor/time/group are derived from authenticated identity and persisted loan relationships. A submitter cannot supply approval state or official balance.
 
+## Current capture implementation — 2026-11-19
+
+Bank/branch management and group-scoped draft registration now retain separate sanctioned/disbursed amounts and bank-supplied terms. New immutable term and schedule revisions require expected loan version and idempotency key. A schedule captures its own bank dates/amounts; component breakdown is either fully supplied and exactly balanced or unknown. Effective terms selection does not prematurely apply future captures. Database append-only triggers and same-loan foreign keys protect retained snapshots. Full account references need scoped LOAN_ACCOUNT_VIEW. [Implemented API and integrity contracts](../../backend/BANKS_AND_LOANS.md).
+
+These are captured facts: no activation, official payment, financial ledger, outstanding, overdue or closure computation is implemented. The submission/approval workflow elsewhere in this document remains proposed and gated by client/bank answers.
+
 ## Approval transaction
 
 1. Validate request shape, authentication, permission/scope and idempotency key. Resolve loan identity without trusting client group IDs.

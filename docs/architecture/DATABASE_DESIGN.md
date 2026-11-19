@@ -1,5 +1,9 @@
 # PostgreSQL database design
 
+V4 implementation (2026-11-19): banks, bank_branches, draft shg_loans, loan_term_versions, loan_schedule_versions, loan_schedules and idempotency_records are now implemented. NUMERIC(19,2) stores exact money; NUMERIC(12,8) stores optional rate metadata without calculation. Snapshot tables reject UPDATE/DELETE/TRUNCATE. Composite same-loan foreign keys protect snapshot ownership and latest pointers; a deferred constraint requires initial terms at commit. Group-local registration references and revision/installment numbers are unique. Financial payment/ledger/closure and verified attachment entities below remain proposals.
+
+[Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).
+
 Status: normalized logical proposal, not executable DDL. Source: BRD §§6–18. Final column definitions and migrations depend on the decision gates in [architecture decisions](ARCHITECTURE_DECISIONS.md).
 
 Implementation note (2026-11-19): V1 implements identity/scope storage. Scope tables reference `user_roles.id` as `user_role_id`, binding scope to an exact dated user-role grant rather than independently duplicating user/role identifiers. The parent grant must be effective as well as its scope. Role categories/catalogue capabilities are seeded without users or entitlements. Later V2/V3 increments below add the current operational subset; financial entities remain proposals. Migrations are verified in PostgreSQL Testcontainers, with no production deployment claimed.

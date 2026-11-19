@@ -1,5 +1,9 @@
 # Security design
 
+Financial capture update (2026-11-19): bank/loan APIs retain session/CSRF/revocation controls. SQL scopes filter counts/paging/details. Separate scoped account-reference permission controls full values; audit/replay payloads omit raw references. DTOs cannot set actor, lifecycle, balance or parent group/loan identity. Snapshot/audit/idempotency commit atomically; immutable triggers and same-loan foreign keys provide database backstops. Source-reference text is not verified evidence. Production grants/encryption, uploads and approval/ledger controls remain release work.
+
+[Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).
+
 Status: proposed security architecture. Sources: BRD §§4–6,17,19 and current task. Exact operational policy values require approval before launch; controls are enforced on the server.
 
 Implementation update (2026-11-19): local one-time bootstrap, bcrypt credentials, JSON session login/logout, CSRF bootstrap/refresh, temporary-password changes, idle/absolute expiry, account/version revocation, database throttling, safe JSON errors and guarded user/role administration are implemented. The reset/MFA/distributed-session/deployment controls below remain planned. Current code-level defaults and operational instructions are in [AUTHENTICATION.md](../../backend/AUTHENTICATION.md); they do not establish production readiness or final client policy approval.

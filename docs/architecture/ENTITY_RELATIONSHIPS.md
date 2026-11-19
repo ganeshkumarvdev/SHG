@@ -1,8 +1,28 @@
 # Entity relationships
 
-Status: logical design proposal. Refer to [database design](DATABASE_DESIGN.md) for fields, constraints and supporting entities. Diagrams describe cardinality, not permission inheritance. No JPA mappings or migration files are generated.
+Implemented subset (2026-11-19): V1–V4 implement identity, geography/groups/members and bank capture. Banks have branches; branches and groups have loans; loans retain term versions and schedule versions; schedule versions reference terms of that same loan and own installments. Composite foreign keys enforce ownership, and a deferred constraint requires initial terms. Users own actor/operation/resource-scoped idempotency records. Payment/ledger relationships in the target diagrams below remain proposed.
 
-## Identity and organizational scope
+[Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).
+
+Original proposal status: logical design. Refer to [database design](DATABASE_DESIGN.md) for fields, constraints and supporting entities. Diagrams describe cardinality, not permission inheritance. Implemented migrations/mappings are identified above; the remaining target entities are planned.
+
+## Current financial capture subset
+
+```mermaid
+erDiagram
+    BANKS ||--o{ BANK_BRANCHES : contains
+    BANK_BRANCHES ||--o{ SHG_LOANS : lends
+    SHG_GROUPS ||--o{ SHG_LOANS : registers
+    SHG_LOANS ||--|{ LOAN_TERM_VERSIONS : retains
+    SHG_LOANS ||--o{ LOAN_SCHEDULE_VERSIONS : captures
+    LOAN_TERM_VERSIONS ||--o{ LOAN_SCHEDULE_VERSIONS : sources
+    LOAN_SCHEDULE_VERSIONS ||--|{ LOAN_SCHEDULES : contains
+    USERS ||--o{ IDEMPOTENCY_RECORDS : owns
+```
+
+The database requires initial terms on registration commit and same-loan references for schedule terms, installment headers and latest pointers. Capture APIs require at least one installment. Latest pointers mean captured versions; they do not denote approval. The remaining diagrams describe the broader target.
+
+## Identity and organizational scope (target)
 
 ```mermaid
 erDiagram

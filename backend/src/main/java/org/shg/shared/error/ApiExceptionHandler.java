@@ -22,8 +22,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail access() { return problem(403, "ACCESS_DENIED", "The operation is not permitted."); }
 
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    ProblemDetail method() { return problem(405, "METHOD_NOT_ALLOWED", "The HTTP method is not supported."); }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    ProblemDetail missing() { return problem(404, "NOT_FOUND", "The requested resource was not found."); }
+
     @ExceptionHandler({BindException.class, HttpMessageNotReadableException.class,
-            HandlerMethodValidationException.class, IllegalArgumentException.class})
+            HandlerMethodValidationException.class, IllegalArgumentException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
     ProblemDetail validation() { return problem(400, "INVALID_REQUEST", "Check the request fields and values."); }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

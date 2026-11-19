@@ -1,5 +1,9 @@
 # Dynamic RBAC and record isolation
 
+Financial capture update (2026-11-19): new BANK_MANAGE, LOAN_SCHEDULE_MANAGE and LOAN_ACCOUNT_VIEW capabilities receive no automatic grants. Bank writes need organization BANK_MANAGE; loan registration/revision/schedule capture require group-scoped LOAN_CREATE/LOAN_UPDATE/LOAN_SCHEDULE_MANAGE. Loan/history reads need LOAN_VIEW and full account references additionally need LOAN_ACCOUNT_VIEW covering that group. Current authorization precedes retry replay. No role-name bypass or approval capability is introduced.
+
+[Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).
+
 Status: proposed policy design based on BRD §§4–6. Role names are editable business categories; executable permission codes are a server-supported catalogue. Admin assigns roles and catalogue permissions through guarded application APIs. Creating a permission string does not create an executable capability.
 
 Implementation update (2026-11-19): guarded user/role administration and role-bound dated grants/revocation are implemented. Initial administration requires organization-scoped USER_MANAGE / ROLE_MANAGE / GROUP_ASSIGN as applicable; an operator's delegation ceiling is their current organization-level permissions. Self-grants/self-role edits and self-activation changes are prohibited. Privileged changes serialize on a policy-lock row, protect the last credential-ready access administrator, revoke affected sessions and append audit in the same transaction. The local bootstrap defaults to three administration permissions; additional rights require explicit operator selection. See [runtime policy and setup](../../backend/AUTHENTICATION.md). This is a conservative implementation baseline pending final client privilege/dual-control validation, not automatic authority for every Admin role or geographical role manager.

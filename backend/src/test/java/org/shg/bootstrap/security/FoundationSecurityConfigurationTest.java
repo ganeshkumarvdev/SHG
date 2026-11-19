@@ -51,7 +51,7 @@ class FoundationSecurityConfigurationTest {
     @Test
     @WithMockUser(roles = "ADMIN")
     void roleNameDoesNotBypassTheFoundationDenyPolicy() throws Exception {
-        mvc.perform(get("/api/v1/loans")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/repayments")).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/repayments").with(csrf()))
                 .andExpect(status().isForbidden());
     }
