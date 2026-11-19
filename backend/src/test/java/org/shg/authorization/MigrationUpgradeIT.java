@@ -24,11 +24,14 @@ class MigrationUpgradeIT {
         jdbc.update("INSERT INTO users(id, login_normalized, password_hash, active) VALUES (?, 'existing-user', ?, TRUE)", id, existingHash);
         jdbc.update("INSERT INTO audit_logs(id, actor_id, action, entity_type, entity_id, reason) VALUES (?, ?, 'USER_CREATED', 'USER', ?, 'Historical event')",
                 UUID.randomUUID(), id, id);
-        Flyway.configure().dataSource(source).load().migrate();
+        Flyway.configure().dataSource(source).target("2").load().migrate();
         assertEquals(existingHash, jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, id));
         assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT must_change_password FROM users WHERE id = ?", Boolean.class, id));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE entity_id = ?", Integer.class, id));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM security_policy_lock", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
+        Flyway.configure().dataSource(source).load().migrate();
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE entity_id = ?", Integer.class, id));
     }
 }

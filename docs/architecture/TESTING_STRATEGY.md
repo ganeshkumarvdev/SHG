@@ -4,6 +4,8 @@ Status: foundation verification completed, wider business coverage planned. On 2
 
 Latest account/session increment: **44 tests passed (19 unit/service/password/MVC + 25 PostgreSQL-backed), no failures/errors/skips** through `mvnw.cmd clean verify` on Java 17. New coverage includes non-web bootstrap, JSON login/CSRF/session fixation, credential setup/revocation, delegation/self-change controls, last-admin protection, audit snapshots/failure rollback and V1→V2 migration preservation. Financial workflows and deployment readiness remain unimplemented/unverified. See [runtime validation](../../backend/VALIDATION.md).
 
+Latest group/member increment: **63 tests passed (19 unit/MVC + 44 PostgreSQL-backed), no failures/errors/skips**. The additional 19 scenarios exercise scoped SQL list/count/detail/history, contact privacy across roles/groups, Tamil data, people versus accounts, historical exit, nested-ID attacks, shared-person edits, database exclusions, concurrent joins, hierarchy cycles, relocation, state/version/DTO controls, audited rollback, positive edits and staff projection. Migration upgrade verification now covers V1→V2→V3. No financial behavior is claimed by these tests.
+
 ## Approved test baseline: JUnit 6
 
 On 2026-11-19 the user explicitly approved JUnit 6 while reaffirming Java 17 and Spring Boot 4. Use JUnit 6 for both unit and integration tests, with versions managed by the selected Spring Boot BOM. [Framework 7 documentation](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/support-classes.html) requires JUnit Jupiter 6.0 or higher for SpringExtension. The previous JUnit 5 compatibility blocker is resolved.

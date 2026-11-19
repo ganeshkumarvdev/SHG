@@ -4,6 +4,8 @@ Status: proposed architecture baseline, 2026-11-11. The current task fixes the t
 
 Implementation update (2026-11-19): Java 17 / Boot 4.1.2 / approved JUnit 6 foundation now includes V1/V2 identity/security schema, local bootstrap, JSON cookie sessions with CSRF/revocation, guarded user/role/scope administration and audit. The latest Maven clean verification passes 44 tests including real PostgreSQL scenarios. Initial administration is deliberately organization-scoped and bounded by the operator's own organization permissions; bootstrap defaults to USER_MANAGE/ROLE_MANAGE/GROUP_ASSIGN and allows additional rights only through explicit local operator selection. These implementation defaults require client/security review before production; they do not settle financial authority, dual control, reset delivery or other unresolved client questions. Current operational contracts: [AUTHENTICATION.md](../../backend/AUTHENTICATION.md).
 
+Latest operational increment adds geography, groups, persons, memberships, scoped staff projection and conditional contact APIs; V1–V3 and 63 tests pass. Decisions: no login is auto-created for a member; no universal mobile uniqueness or 10–12 member cap; exact geography parent levels remain flexible while cycles are prohibited; formal group closure stays gated; simultaneous cross-group enrollment defaults to UNCONFIRMED pending client response. GEO/PII permissions are explicit new catalogue capabilities, never automatically assigned. [Domain contracts and remaining policy choices](../../backend/GROUPS_AND_MEMBERS.md).
+
 ## Decisions
 
 | ID | Decision / status | Rationale and consequence |

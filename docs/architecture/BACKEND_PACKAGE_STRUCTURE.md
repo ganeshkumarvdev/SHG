@@ -74,4 +74,4 @@ Reporting may use explicit SQL/JPA projections spanning tables under reviewed ow
 - UTC `Instant` for events; `LocalDate` for bank dates; injected clock for deterministic tests. English permission codes and stable error codes, localized Tamil/English messages.
 - Tests mirror business risks and module contracts, rather than getters or framework internals. See [testing strategy](TESTING_STRATEGY.md).
 
-No source tree is created at this stage. Next implementation begins with dependency compatibility, authentication, RBAC and isolation, not repayment calculations.
+The initial architecture task created documentation only. Subsequent source now lives under `backend/`, implementing accounts/authentication/authorization, geography, groups, members, dated memberships and audited administration. JPA repositories own writes within their modules; scoped JDBC query projections and published metadata contracts enforce record/field isolation. Financial modules remain planned. See [current business API contracts](../../backend/GROUPS_AND_MEMBERS.md).

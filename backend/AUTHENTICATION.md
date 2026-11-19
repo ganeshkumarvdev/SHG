@@ -2,6 +2,8 @@
 
 Implemented on Java 17 / Spring Boot 4.1.2 / Spring Security 7. Tested with JUnit 6 and PostgreSQL 17.12. This is a backend increment, not a production deployment or completed SHG application. No real administrator account was created by this task.
 
+Geography/group/member APIs are now implemented separately; see [GROUPS_AND_MEMBERS.md](GROUPS_AND_MEMBERS.md). Its new permissions are not automatically granted to existing accounts. Bank/payment/report and member-login functionality remains closed. References below to deferred group/geography writes describe the earlier authentication increment; use the new document for their current contracts.
+
 ## One-time administrator bootstrap
 
 Bootstrap is a local, non-web command. It is disabled by default, serialized through a database lock, and refuses to run after **any account exists**. No bootstrap HTTP endpoint, default password or public registration exists.
@@ -76,7 +78,7 @@ Administration currently requires explicit **organization-scoped** authority. Gr
 | POST /users/{id}/role-assignments | `{roleId,scopeKind,scopeId?,includeDescendants?,validFrom?,validTo?,reason}` → 201 |
 | POST /users/{id}/role-assignments/{assignmentId}/revocation | `{reason}` → 204 |
 
-`scopeKind` is ORGANIZATION, GROUP or GEOGRAPHY. Organization scope has no scopeId. Group/geography scope requires a real FK-backed ID; descendant expansion applies to geography only. Group and geography write APIs are not enabled in this increment. The assignment command creates a role grant and its scope atomically; the separately proposed `/scope-assignments` endpoint is not implemented. A reason is mandatory for administration writes. List endpoints default to 20 rows, maximum 100, with stable ordering. Role codes use uppercase ASCII letters/digits/underscores. Password-bearing request DTOs redact their `toString()` values; entities are not HTTP responses.
+`scopeKind` is ORGANIZATION, GROUP or GEOGRAPHY. Organization scope has no scopeId. Group/geography scope requires a real FK-backed ID; descendant expansion applies to geography only. Their write APIs are described in [GROUPS_AND_MEMBERS.md](GROUPS_AND_MEMBERS.md). The assignment command creates a role grant and its scope atomically; the separately proposed `/scope-assignments` endpoint is not implemented. A reason is mandatory for administration writes. List endpoints default to 20 rows, maximum 100, with stable ordering. Role codes use uppercase ASCII letters/digits/underscores. Password-bearing request DTOs redact their `toString()` values; entities are not HTTP responses.
 
 Missing/expired authentication returns a JSON 401, denied authority/CSRF a JSON 403, invalid data 400, stale versions/duplicates/invariant conflicts 409 and throttled login 429. Error bodies do not contain raw exception messages, password fields or SQL. Unexpected application errors have a correlation ID and log only exception type plus that ID. Logs must remain access-controlled.
 

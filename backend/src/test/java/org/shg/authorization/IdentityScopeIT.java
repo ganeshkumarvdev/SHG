@@ -95,7 +95,7 @@ class IdentityScopeIT {
         assertEquals("UTC", jdbc.queryForObject("SHOW TIME ZONE", String.class));
         assertEquals("test-" + user, accounts.findById(user).orElseThrow().getLoginNormalized());
         assertEquals(6, jdbc.queryForObject("SELECT count(*) FROM roles", Integer.class));
-        assertEquals(22, jdbc.queryForObject("SELECT count(*) FROM permissions", Integer.class));
+        assertEquals(Permission.values().length, jdbc.queryForObject("SELECT count(*) FROM permissions", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM users", Integer.class));
     }
 

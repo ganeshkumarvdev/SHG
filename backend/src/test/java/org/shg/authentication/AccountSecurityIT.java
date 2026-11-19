@@ -98,7 +98,7 @@ class AccountSecurityIT {
     }
 
     @Test void logoutInvalidatesSessionAndUnknownBusinessRoutesStayClosed() throws Exception {
-        mvc.perform(get("/api/v1/groups").secure(true).session(root)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/loans").secure(true).session(root)).andExpect(status().isForbidden());
         mutate(post("/api/v1/auth/logout"), root, Map.of(), 204);
         assertTrue(root.isInvalid());
         mvc.perform(get("/api/v1/auth/me").secure(true)).andExpect(status().isUnauthorized());

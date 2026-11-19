@@ -1,6 +1,9 @@
 spring:
   application:
     name: shg-backend
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   datasource:
     url: ${SHG_DB_URL}
     username: ${SHG_DB_USERNAME}

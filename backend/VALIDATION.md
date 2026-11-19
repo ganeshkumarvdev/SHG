@@ -1,6 +1,16 @@
 # Foundation validation — 2026-11-19
 
-## Current result: account/session administration passed
+## Current result: geography, groups and members passed
+
+Java 17 `mvnw.cmd -B -ntp clean verify` completed with **BUILD SUCCESS**: **63 tests passed — 19 unit/service/password/MVC and 44 PostgreSQL-backed; zero failures, errors or skipped tests**. PostgreSQL 17.12 / Flyway V1–V3 / Hibernate mappings and the executable JAR build were verified. The V1→V2→V3 upgrade test preserves prior user/audit history.
+
+The new `GroupMemberSecurityIT` suite has 19 passing scenarios covering SQL-scoped pagination/counts/details, sibling geography isolation, contact redaction across roles/groups, Tamil names, duplicate mobile numbers without account creation, retained membership exit, nested-ID substitution, hidden-person attachment, shared-person update protection, duplicate/concurrent enrollment, database exclusion/cycle/type constraints, relocation authority, state/version/validation boundaries, mass-assignment rejection, audit-failure rollback, positive profile/contact edits and a scoped staff read projection.
+
+Required PostgreSQL `btree_gist` support was installed through V3 in disposable test databases. Scope reads hold a shared policy lock and mutations take the exclusive counterpart. Contact data does not enter the general operational audit snapshots. No active-membership limit, automatic group closure, duplicate-person identifier or interest/allocation formula was invented. Concurrent cross-group enrollment defaults to UNCONFIRMED and fails closed pending client choice. [Current contracts and policy gates](GROUPS_AND_MEMBERS.md).
+
+No production database, live account or frontend was created. Financial modules remain unimplemented. Earlier results below are retained as history.
+
+## Earlier result: account/session administration passed
 
 Java 17 `mvnw.cmd -B -ntp clean verify` completed with **BUILD SUCCESS** after the account/session increment. **44 tests passed: 19 unit/service/password/MVC tests and 25 PostgreSQL-backed tests; 0 failures, 0 errors, 0 skipped.** Testcontainers used PostgreSQL 17.12 and JUnit Platform 6.0.3. The executable JAR was rebuilt. Reports remain under `target/surefire-reports` and `target/failsafe-reports`.
 

@@ -4,6 +4,8 @@ Status: initial contract catalogue, not implemented endpoints or a finalized mac
 
 Implementation update (2026-11-19): the account/session/administration subset is now implemented. See [current runtime contracts](../../backend/AUTHENTICATION.md) for exact DTOs and authorization. Bootstrap is local/non-web, users receive temporary passwords requiring change, role grants and their scopes are created atomically, and revocation uses `/role-assignments/{assignmentId}/revocation`. Proposed reset, standalone scope-assignment, group/member and financial routes in the catalogue below are not enabled. Public Swagger remains disabled pending deployment controls.
 
+Latest update: geography/group/member APIs are now implemented as specified in [GROUPS_AND_MEMBERS.md](../../backend/GROUPS_AND_MEMBERS.md), including staff metadata, dated enrollment/exit, scoped lists/history and separate contacts. That document takes precedence over the early catalogue for the implemented subset. Registration uses `/groups/{id}/members`; there is no unscoped orphan-person POST endpoint. Financial, reset, report and formal group-closure workflows remain unimplemented. Public Swagger is still disabled.
+
 ## Common contract
 
 UUID identifiers; ISO `YYYY-MM-DD` business dates; UTC ISO-8601 instants; decimal money strings such as `"2000.00"` plus `currency: "INR"`. Do not use JSON binary floating-point values for money. Explicit input scale/range checks. Locale through Accept-Language (`ta`/`en`) and user preference; stable error codes, permission codes and enum values remain language-neutral.
