@@ -37,7 +37,7 @@ public class RepaymentDraftService {
         idempotency.complete(context.actor().userId(),operation,key,body,result); return result;
     }
     public Changed revise(UUID id, String key, Revise body) {
-        var context=access.current(true); var visible=drafts.require(context,id,true); String operation="REPAYMENT_REVISE:"+id;
+        var context=access.current(true); var visible=drafts.requireEditable(context,id); String operation="REPAYMENT_REVISE:"+id;
         var replay=idempotency.replay(context.actor().userId(),operation,key,body,Changed.class);
         if (replay.isPresent()) { return replay.get(); }
         var snapshot=loans.lockCapture(visible.loan()); var current=drafts.lockForCorrection(id,body.expectedVersion()); body.facts().validateAmount();

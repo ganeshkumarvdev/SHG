@@ -1,5 +1,9 @@
 # Backend validation
 
+V8 disposable Docker Compose HTTPS smoke also passes: migration level 8, restricted runtime grants, TLS/CSRF/session controls, private receipt upload/quarantine and database readiness. Temporary smoke resources were cleaned up. This smoke does not exercise a real ClamAV engine or financial posting.
+
+Latest V8 correction result (2026-11-21): Java 17 `clean verify` passes **131 tests: 31 unit/MVC and 100 PostgreSQL-backed integration tests**, with zero failures, errors or skips. V1–V8 upgrade passes. Manager corrections preserve authorship and immutable facts; service and database prevent any facts contributor from verifying the payment. Cross-group permission isolation and stale-state edit rejection pass. This increment does not implement final approval, allocation policies, loan activation or ledger posting. Client-confirmed requirements and remaining calculation decisions are recorded in [the workflow addendum](../docs/architecture/CLIENT_WORKFLOW_CLARIFICATIONS.md).
+
 ## Current result: non-posting submission and independent review — 2026-11-21
 
 Java 17 Maven `clean verify` completed with **BUILD SUCCESS: 129 tests passed — 31 unit/MVC and 98 PostgreSQL-backed, zero failures/errors/skips**. V1–V7 fresh/upgrade migration, Hibernate mappings and the executable JAR were verified. The repayment suite now has 35 scenarios (15 new); earlier counts below are historical.

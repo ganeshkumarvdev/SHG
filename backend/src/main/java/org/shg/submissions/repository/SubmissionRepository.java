@@ -53,6 +53,13 @@ public class SubmissionRepository {
                 context.parameters().addValue("id",id).addValue("permission",permission),Boolean.class));
         if(!allowed) { throw ApiException.missing(); }
     }
+    public boolean contributed(Context context,UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM repayment_submissions s JOIN repayment_drafts d ON d.id=s.draft_id
+                  WHERE s.id=:id AND (s.submitted_by=:actorId OR d.created_by=:actorId OR EXISTS(
+                    SELECT 1 FROM repayment_draft_revisions r WHERE r.draft_id=d.id AND r.created_by=:actorId)))
+                """,context.parameters().addValue("id",id),Boolean.class));
+    }
     public void insert(Context context,UUID id,UUID draft,UUID loan,UUID revision,String reason,List<Pin> proof) {
         jdbc.update("INSERT INTO repayment_submissions(id,draft_id,loan_id,revision_id,submitted_by,submitted_at,reason)"
                 + " VALUES (:id,:draft,:loan,:revision,:actorId,:now,:reason)",context.parameters().addValue("id",id).addValue("draft",draft)

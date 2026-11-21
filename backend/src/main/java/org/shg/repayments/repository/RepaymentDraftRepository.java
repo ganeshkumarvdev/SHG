@@ -43,6 +43,12 @@ public class RepaymentDraftRepository {
         return jdbc.query(ScopeSql.TREE + "SELECT d.*,r.revision" + FROM + "WHERE d.id=:id AND " + scope(owned),
                 parameters(context).addValue("id", id), (rs, number) -> row(rs)).stream().findFirst().orElseThrow(ApiException::missing);
     }
+    public Record requireEditable(Context context, UUID id) {
+        String manager = "(" + ScopeSql.group("g", "manage") + " AND " + ScopeSql.group("g", "view") + ")";
+        return jdbc.query(ScopeSql.TREE + "SELECT d.*,r.revision" + FROM + "WHERE d.id=:id AND (" + scope(true) + " OR " + manager + ")",
+                parameters(context).addValue("manage", "REPAYMENT_MANAGE").addValue("id", id), (rs, number) -> row(rs))
+                .stream().findFirst().orElseThrow(ApiException::missing);
+    }
     public PageResponse<RepaymentDraftResponse> list(Context context, UUID loan, int page, int size) {
         var params = parameters(context).addValue("size", size).addValue("offset", (long) page * size);
         String where = " WHERE " + scope(false);

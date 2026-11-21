@@ -1,5 +1,7 @@
 # Financial workflow and invariants
 
+Current client clarifications and V8 implementation boundaries: [Client workflow clarifications](CLIENT_WORKFLOW_CLARIFICATIONS.md). Admin selects manual or automatic allocation per loan at creation; Admin, assigned Leader and Assistant are eligible manual allocators. Automatic posting requires confirmed bank allocation rules. Scoped managers can now retain corrections to others' draft facts; all facts contributors are excluded from verification.
+
 Latest implemented workflow (2026-11-21, V7): [PAYMENT_REVIEW.md](../../backend/PAYMENT_REVIEW.md) now provides non-posting submission with exact facts/clean-proof pins, independent verification, return/correct/resubmit, rejection and scoped queues. The author cannot self-review. Returned facts need a new retained revision and clean proof before resubmission. Verification never approves/posts/activates a loan or changes official balances. DRAFT/ACTIVE loan capture can undergo this non-posting review; settled/closed loans block new requests/decisions. Bank context/receipt integrity are required for positive verification; negative return/rejection can resolve changed/unavailable evidence. Earlier notes and the approval/ledger flow below remain historical/planned as indicated.
 
 Status: proposed controls based on BRD §§9–14,17–18. Interest formulas, repayment priority, excess-credit treatment and bank settlement logic are deliberately undefined until bank/client confirmation.

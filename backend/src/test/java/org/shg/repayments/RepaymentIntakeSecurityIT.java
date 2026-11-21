@@ -427,6 +427,30 @@ class RepaymentIntakeSecurityIT {
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=?",Integer.class,submission));
     }
 
+    @Test void scopedManagerCanCorrectAnotherAuthorsFactsButCannotReviewThePayment() throws Exception {
+        Loan loan=loan(); Draft original=draft(loan,root);
+        Actor manager=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_MANAGE,Permission.REPAYMENT_VERIFY)));
+        var command=revise(original); var changed=facts(); changed.put("amount","1000.00"); command.put("facts",changed);
+        String requestKey=key();
+        var result=send(post("/api/v1/repayment-drafts/"+original.id()+"/revisions").header("Idempotency-Key",requestKey),manager.session(),command,201);
+        assertEquals(body(result),body(send(post("/api/v1/repayment-drafts/"+original.id()+"/revisions").header("Idempotency-Key",requestKey),manager.session(),command,201)));
+        UUID revision=UUID.fromString(field(result,"$.revisionId"));
+        assertEquals(rootId,jdbc.queryForObject("SELECT created_by FROM repayment_drafts WHERE id=?",UUID.class,original.id()));
+        assertEquals(manager.id(),jdbc.queryForObject("SELECT created_by FROM repayment_draft_revisions WHERE id=?",UUID.class,revision));
+        assertEquals("0.30",jdbc.queryForObject("SELECT amount::text FROM repayment_draft_revisions WHERE id=?",String.class,original.revision()));
+        Draft corrected=new Draft(original.id(),revision,2);
+        UUID source=UUID.fromString(field(submit(corrected,List.of(clean(corrected)),key(),201),"$.submissionId"));
+        review(source,manager.session(),"VERIFIED",3,key(),403);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO payment_verifications(id,submission_id,verdict,reviewed_by,reason) VALUES (?,?,'VERIFIED',?,'Contributor review')",UUID.randomUUID(),source,manager.id()));
+        send(post("/api/v1/repayment-drafts/"+original.id()+"/revisions").header("Idempotency-Key",key()),manager.session(),revise(new Draft(original.id(),revision,3)),409);
+        review(source,reviewer(loan).session(),"VERIFIED",3,key(),200);
+    }
+    @Test void managementPermissionCannotBorrowViewFromAnotherGroup() throws Exception {
+        Loan a=loan(),b=loan(); Draft original=draft(a,root);
+        Actor mixed=actor(new Grant(a.group(),Set.of(Permission.REPAYMENT_MANAGE)),new Grant(b.group(),Set.of(Permission.REPAYMENT_VIEW)));
+        send(post("/api/v1/repayment-drafts/"+original.id()+"/revisions").header("Idempotency-Key",key()),mixed.session(),revise(original),404);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_draft_revisions WHERE draft_id=?",Integer.class,original.id()));
+    }
     private Actor reviewer(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY))); }
     private UUID clean(Draft draft) throws Exception {
         UUID id=upload(draft,root,"receipt.png","image/png",png(),key(),202);

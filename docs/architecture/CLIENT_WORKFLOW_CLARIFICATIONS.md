@@ -1,0 +1,32 @@
+# Client workflow clarifications — 2026-11-21
+
+This addendum records direct client instructions after the original BRD. It distinguishes confirmed requirements from implemented features. It does not change the original BRD.
+
+## Confirmed business requirements
+
+- Admin and assigned SHG Leader enter payment amounts and can correct them. Corrections retain the prior facts, editor, timestamp and reason. Submitted facts must go through correction and review again; approved transactions require a separate audited reversal/correction workflow.
+- A screenshot, PDF or payment receipt image is mandatory for a payment submission. An absent payment is not a zero-value payment and does not clear an installment's due state.
+- Admin, assigned SHG Leader and Assistant are eligible to verify and give final payment approval, subject to explicit scoped permissions and independent review controls.
+- Admin, assigned SHG Leader and Assistant can manually select installments and allocation amounts. This latest clarification concerns allocation authority; it does not automatically grant Assistant permission to edit payment intake amounts.
+- Admin chooses manual or automatic allocation for each loan when it is created. Automatic allocation is an explicit per-loan policy, never an implicit fallback when manual instructions are missing.
+- One SHG can have multiple loans. Each loan needs Admin-side approval; approval of one loan does not approve another loan belonging to the same SHG.
+
+## Implemented in V8
+
+`REPAYMENT_MANAGE` plus `REPAYMENT_VIEW`, each effective for the target group, allows an authorized manager to correct another user's DRAFT or RETURNED_FOR_CORRECTION intake through the existing revision endpoint. Intended recipients are Admin and SHG Leader; role names never bypass authorization. Administrators must explicitly assign these permissions. No existing role receives an automatic grant.
+
+The original creator remains unchanged. Every correction creates an immutable revision. Existing expected-version, idempotency, transaction and audit protections apply. Submission and evidence upload remain restricted to the original intake author in this increment; management permission alone does not transfer ownership.
+
+The original author, submitter and every retained facts editor are payment contributors. Contributors cannot verify, return or reject that payment themselves. Both the service and PostgreSQL enforce this restriction. A different eligible person must perform the review.
+
+## Planned implementation and remaining decisions
+
+Final approval, official ledger posting, allocations, Admin-side loan approval/activation, no-payment check records and due projections are not implemented by this addendum or V8.
+
+Before automatic allocation can post money, the client must define the automatic order, same-date tie breaking, principal/interest/charge priority, partial payments, excess payments, future installments, rounding and reversals. Do not assume oldest-due-first or invent interest formulas.
+
+The next loan-policy increment should retain Admin-selected allocation mode and policy version at creation, require Admin approval of each loan's exact terms/schedule/policy, and allow multiple independently approved loans per group. Legacy loans need explicit Admin policy selection; migration must not silently choose a mode. Policy changes after approval require a separate versioned approval and must not reinterpret existing allocations.
+
+Manual allocation must identify installments from the approved schedule for the same loan. Allocations must reconcile exactly to the payment amount under confirmed excess-payment rules. Automatic previews must show the configured policy and proposed allocations before final approval. Only final approval may atomically persist official allocations and ledger entries; verification alone never changes balances.
+
+Confirm whether the independent verifier may also give final approval, or whether an additional independent approver is required. Role eligibility alone does not resolve this separation-of-duties decision. Confirm the exact automatic allocation rules before enabling that option.

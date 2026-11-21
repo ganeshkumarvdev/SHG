@@ -25,7 +25,7 @@ public class SubmissionReviewDirectory {
         var row=submissions.get(context,id);
         submissions.requirePermission(context,id,"REPAYMENT_VIEW"); submissions.requirePermission(context,id,"REPAYMENT_VERIFY");
         if(rejection) { submissions.requirePermission(context,id,"REPAYMENT_REJECT"); }
-        if(row.submittedBy().equals(context.actor().userId())) { throw new ApiException(403,"SELF_REVIEW_DENIED","The submitter cannot verify, return or reject their own payment."); }
+        if(submissions.contributed(context,id)) { throw new ApiException(403,"SELF_REVIEW_DENIED","A payment contributor cannot verify, return or reject that payment."); }
         return new Target(id,row.draft(),row.loan(),row.revision(),row.submittedBy());
     }
     public List<Pin> lock(Context context,Target target,long version,boolean verifying) {
