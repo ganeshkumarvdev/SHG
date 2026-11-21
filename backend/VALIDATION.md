@@ -1,6 +1,16 @@
-# Foundation validation — 2026-11-19
+# Backend validation
 
-## Current result: banks, draft loans and captured schedules passed
+## Current result: CI/container foundation — 2026-11-21
+
+Java 17 `mvnw.cmd -B -ntp clean verify` completed with **BUILD SUCCESS: 90 tests passed — 27 unit/MVC and 63 PostgreSQL-backed; zero failures, errors or skipped tests**. The four new health-security tests verify the private management GET exception, application-port denial, other-management-path denial and unsafe-method denial. Existing account, scope, group/member, bank/loan/schedule and migration-upgrade suites still pass. The generated JAR includes the one-shot migration runner and JDK-only container readiness probe; no application dependency was added and the fixed stack remains unchanged.
+
+An actual Docker Compose run built the image from the tested JAR, initialized PostgreSQL 17.12 with distinct schema/runtime logins, applied V1–V4 in a non-web migration process, granted restricted runtime DML, started a non-root read-only backend and served TLS through non-root Nginx on host loopback. The final disposable HTTPS smoke passed certificate validation, Secure/HttpOnly host-prefixed cookie flags, anonymous denial, CSRF enforcement/rotation, temporary-password setup and session revocation/relogin, session-ID rotation, rejection of forged proxy-address/scheme and unexpected Host headers, hidden management/docs, no published application/DB ports, non-root/read-only runtime inspection, password-file rather than password-environment injection, zero automatic login accounts, schema/history privilege restrictions and failed readiness after stopping PostgreSQL. Only synthetic temporary accounts/databases were used, and the script cleans up its own random project/volume/files. The final run completed successfully with the added assertions.
+
+The first attempts identified an OpenSSL host-config lookup issue, a collision between the dynamic backend address and Nginx's fixed trusted address, and an internal-only proxy network that could not publish its HTTPS listener. These were corrected with explicit local certificate configuration, a separate dynamic IP pool and a proxy bridge with only localhost HTTPS published. The database network remains internal. Maven/Compose logs are generated as `target-container-verification.log` and `target-compose-smoke.log` and are Git-ignored.
+
+GitHub Actions and Dependabot configuration are prepared locally. **A hosted workflow run, registry push and VPS deployment have not been executed.** Vulnerability/secret/image scanning, production TLS/DB TLS, backups/restore and protected release orchestration remain release gates. Financial activation/approval/ledger remains unimplemented pending bank rules. See [operational runbook](../ops/README.md); earlier results below describe prior increments.
+
+## Earlier result: banks, draft loans and captured schedules passed — 2026-11-19
 
 Java 17 `mvnw.cmd -B -ntp clean verify` completed with **BUILD SUCCESS**: **86 tests passed — 23 unit/service/value/password/MVC and 63 PostgreSQL-backed, zero failures/errors/skips**. Boot 4.1.2, JUnit 6, PostgreSQL 17.12, Flyway V1–V4, JPA mappings and the executable JAR build were verified. Reports are under `target/surefire-reports` and `target/failsafe-reports`; the latest command output is `target-loan-verification.log` (generated/ignored).
 

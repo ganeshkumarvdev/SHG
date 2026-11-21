@@ -1,0 +1,132 @@
+name: shg-local
+
+x-app: &app
+  image: shg-backend:${SHG_IMAGE_TAG:-local}
+  build:
+    context: ./backend
+  read_only: true
+  user: '10001:10001'
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  tmpfs: ['/tmp:rw,noexec,nosuid,size=128m,mode=1777']
+  mem_limit: 768m
+  cpus: 1.0
+  environment: &app-environment
+    SPRING_PROFILES_ACTIVE: container
+    SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    SHG_DB_URL: jdbc:postgresql://db:5432/shg
+    SHG_DB_USERNAME: shg_app
+  secrets:
+    - source: runtime_password
+      target: spring.datasource.password
+
+services:
+  db:
+    image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+    environment:
+      POSTGRES_DB: shg
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      TZ: UTC
+    secrets: [postgres_password, migrator_password, runtime_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./ops/postgres/init.sh:/docker-entrypoint-initdb.d/10-shg.sh:ro
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d shg']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    cpus: 1.0
+
+  migrate:
+    <<: *app
+    environment:
+      <<: *app-environment
+      SHG_DB_USERNAME: shg_migrator
+      SPRING_FLYWAY_ENABLED: 'true'
+    command: ['--spring.main.web-application-type=none', '--shg.migration.enabled=true']
+    healthcheck: {disable: true}
+    secrets:
+      - source: migrator_password
+        target: spring.datasource.password
+    networks: [data]
+    depends_on:
+      db: {condition: service_healthy}
+
+  grant-runtime:
+    image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+    entrypoint: [sh, /scripts/grant-runtime.sh]
+    user: '10001:10001'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    secrets: [migrator_password]
+    volumes: ['./ops/postgres/grant-runtime.sh:/scripts/grant-runtime.sh:ro']
+    networks: [data]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  backend:
+    <<: *app
+    networks: [data, proxy]
+    depends_on:
+      grant-runtime: {condition: service_completed_successfully}
+
+  nginx:
+    image: nginx:stable-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+    entrypoint: [nginx, -g, 'daemon off;']
+    user: '101:101'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=32m,mode=1777']
+    mem_limit: 64m
+    cpus: 0.5
+    ports: ['127.0.0.1:${SHG_HTTPS_PORT:-8443}:8443']
+    volumes: ['./ops/nginx/nginx.conf:/etc/nginx/nginx.conf:ro']
+    secrets:
+      - source: tls_cert
+        target: tls.crt
+      - source: tls_key
+        target: tls.key
+    networks:
+      proxy:
+        ipv4_address: 172.30.88.2
+    depends_on:
+      backend: {condition: service_healthy}
+
+  bootstrap:
+    <<: *app
+    profiles: [bootstrap]
+    command: ['--spring.main.web-application-type=none', '--shg.bootstrap.enabled=true']
+    environment:
+      <<: *app-environment
+      SHG_BOOTSTRAP_LOGIN: ${SHG_BOOTSTRAP_LOGIN:-local-admin}
+      SHG_BOOTSTRAP_PASSWORD_FILE: /run/secrets/bootstrap_password
+    secrets:
+      - source: runtime_password
+        target: spring.datasource.password
+      - bootstrap_password
+    healthcheck: {disable: true}
+    networks: [data]
+    depends_on:
+      grant-runtime: {condition: service_completed_successfully}
+
+networks:
+  data: {internal: true}
+  proxy:
+    ipam:
+      # Keep dynamic backend allocations outside the fixed trusted proxy address.
+      config: [{subnet: 172.30.88.0/29, ip_range: 172.30.88.4/30}]
+volumes:
+  database:
+secrets:
+  postgres_password: {file: '${SHG_LOCAL_DIR:-./.local}/postgres_password'}
+  migrator_password: {file: '${SHG_LOCAL_DIR:-./.local}/migrator_password'}
+  runtime_password: {file: '${SHG_LOCAL_DIR:-./.local}/runtime_password'}
+  bootstrap_password: {file: '${SHG_LOCAL_DIR:-./.local}/bootstrap_password'}
+  tls_cert: {file: '${SHG_LOCAL_DIR:-./.local}/tls.crt'}
+  tls_key: {file: '${SHG_LOCAL_DIR:-./.local}/tls.key'}

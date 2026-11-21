@@ -115,7 +115,11 @@ V4 adds banks/branches, scoped draft loans, retained bank terms and captured ban
 - New BANK_MANAGE/LOAN_SCHEDULE_MANAGE/LOAN_ACCOUNT_VIEW capabilities receive no grants automatically. Full account references are independently scoped and excluded from operational audit/replay payloads. Bank master writes need organization scope.
 - A group-local internal registration reference is unique. Real bank-account duplicate normalization, multiple active loans, rate/allocation rules, verified evidence and approval separation remain unresolved. Only drafts/captures are exposed; no official balances, activation, repayments, ledger or closure are implemented. Source reference text is not verified evidence.
 
-## Verification sources (original proposal)
+## Implemented local runtime decisions — 2026-11-21
+
+The next independent increment is CI/container verification while bank activation/allocation/approval decisions remain unanswered. Java 17, Boot 4 and JUnit 6 remain fixed. The Docker image packages the already-tested JAR, uses a pinned Java 17 JRE and numeric non-root identity, and adds no application dependency. Compose uses isolated private networks, a localhost-only HTTPS proxy, per-service secret files, separate schema migration/runtime database logins and DB-dependent loopback readiness. The exact trusted Nginx IP is outside dynamic allocations; changing its subnet/address requires matching application trust configuration and a repeat smoke test. No financial behavior was added or inferred. GitHub Actions has read-only permissions, immutable action pins and no deployment/publish step. [Current runbook and outstanding release gates](../../ops/README.md).
+
+## Verification sources (original architecture proposal)
 
 Sources checked on 2026-11-11; rolling documentation can change, so record an effective dependency tree at initialization.
 

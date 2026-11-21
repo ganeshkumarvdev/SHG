@@ -8,3 +8,6 @@
 .env.*
 !.env.example
 *.log
+.local/
+__pycache__/
+*.py[cod]

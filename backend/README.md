@@ -36,6 +36,10 @@ Session cookies default to HTTPS-only. No local insecure-cookie profile or publi
 
 The application entry point and test JVMs use UTC, preventing host timezone aliases from breaking PostgreSQL connection startup. This is separate from localized display and explicit business-date rules.
 
-## Next vertical slice
+## Container and CI verification
+
+The root [Compose environment and operations guide](../ops/README.md) now provides an isolated local HTTPS backend through Nginx, separate Flyway/runtime database identities, secret-file injection, non-root read-only application/proxy containers and private database-dependent readiness. The [GitHub Actions workflow](../.github/workflows/backend-ci.yml) runs the Java 17 full suite followed by a disposable HTTPS Compose smoke test; no publishing or VPS deployment is configured. Build this verified JAR before the Docker image. The production account/reset, financial-policy and deployment release gates still apply.
+
+## Next business slice
 
 Review bank-provided sample letters/schedules and confirm activation, duplicate-loan checks, multiple active loans, evidence, allocation and approval policy. Implement reviewed loan activation/evidence, then repayment submission and verification before approval/ledger work. Obtain client confirmation for concurrent memberships, exact geography/leader policy and contact retention as well. Interest calculations, allocations, payment approval and formal closure remain gated on confirmed bank rules. See [architecture decisions](../docs/architecture/ARCHITECTURE_DECISIONS.md).

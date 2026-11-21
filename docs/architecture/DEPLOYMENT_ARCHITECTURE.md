@@ -1,6 +1,8 @@
 # Deployment architecture
 
-Status: operational proposal based on BRD §§19–20. No Docker, Compose, Nginx or GitHub Actions configuration is created in this stage.
+Status: target operational architecture based on BRD §§19–20, with a local verification subset now implemented (2026-11-21). [ops/README.md](../../ops/README.md) is the exact current runbook. Root `compose.yml`, backend Dockerfile, pinned-image Nginx/PostgreSQL configuration and a pinned-action GitHub CI workflow now exist. They provide loopback-only local HTTPS, private application/database networks, non-root read-only application/proxy containers, secret-file mounts, a one-shot migration followed by runtime DML grants, and loopback-only DB-dependent readiness. Runtime has no DDL or migration-history access. No production DNS, trusted public TLS, publishing, SSH/VPS deployment, backup infrastructure or frontend is configured. The remaining sections describe the broader production target, not delivered release controls.
+
+The local proxy has a fixed exact trusted address outside the dynamic IP allocation pool; Nginx overwrites incoming forwarding headers. CI runs Java 17 Maven verification and the synthetic disposable Compose HTTPS smoke, retaining reports/JAR without deployment credentials. Hosted GitHub execution requires pushing the workflow; local execution is not a hosted-run result. Dependency-update PR configuration does not replace vulnerability/secret/image scanning and production restore/release acceptance.
 
 ```mermaid
 flowchart TD

@@ -1,0 +1,23 @@
+spring:
+  flyway:
+    enabled: false
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      # Only Nginx on the isolated Compose proxy network is a trusted sender.
+      internal-proxies: '172\.30\.88\.2'
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      host-header: X-Forwarded-Host
+management:
+  server:
+    port: 9090
+    address: 127.0.0.1
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db

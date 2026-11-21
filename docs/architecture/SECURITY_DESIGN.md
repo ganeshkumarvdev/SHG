@@ -8,7 +8,9 @@ Status: proposed security architecture. Sources: BRD §§4–6,17,19 and current
 
 Implementation update (2026-11-19): local one-time bootstrap, bcrypt credentials, JSON session login/logout, CSRF bootstrap/refresh, temporary-password changes, idle/absolute expiry, account/version revocation, database throttling, safe JSON errors and guarded user/role administration are implemented. The reset/MFA/distributed-session/deployment controls below remain planned. Current code-level defaults and operational instructions are in [AUTHENTICATION.md](../../backend/AUTHENTICATION.md); they do not establish production readiness or final client policy approval.
 
-## Browser authentication decision
+Container verification update (2026-11-21): local Nginx HTTPS preserves Secure/HttpOnly host-prefixed sessions and CSRF refresh/rotation. Its exact private IP alone is trusted by the container profile; caller-supplied forwarding headers are replaced. No backend/DB/management port is published, and management binds container loopback with only GET minimal health exceptions on port 9090. The runtime database login has application DML only and no schema CREATE, superuser, TRUNCATE or migration-history access. The separate migrator owns schema changes. Secret mounts are service-specific and excluded from the build context. These local controls do not settle production DB TLS, secret rotation, monitoring or release policy. [Exact operational configuration](../../ops/README.md).
+
+## Browser authentication options
 
 | Option | Benefits | Costs / threats | Decision |
 |---|---|---|---|

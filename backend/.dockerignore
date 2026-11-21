@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!target/
+!target/shg-backend-*.jar
+!target/classes/
+!target/classes/org/
+!target/classes/org/shg/
+!target/classes/org/shg/bootstrap/
+!target/classes/org/shg/bootstrap/ContainerHealthProbe.class
