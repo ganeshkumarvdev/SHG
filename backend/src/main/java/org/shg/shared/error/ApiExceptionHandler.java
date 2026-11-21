@@ -28,10 +28,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     ProblemDetail missing() { return problem(404, "NOT_FOUND", "The requested resource was not found."); }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ProblemDetail uploadSize() { return problem(413,"EVIDENCE_SIZE","The upload exceeds the configured size limit."); }
+
     @ExceptionHandler({BindException.class, HttpMessageNotReadableException.class,
             HandlerMethodValidationException.class, IllegalArgumentException.class,
             org.springframework.web.bind.MissingRequestHeaderException.class,
-            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+            org.springframework.web.multipart.MultipartException.class})
     ProblemDetail validation() { return problem(400, "INVALID_REQUEST", "Check the request fields and values."); }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

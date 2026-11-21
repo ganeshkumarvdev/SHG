@@ -24,6 +24,8 @@ The smoke script creates its own random `shg-smoke-*` Compose project, image tag
 
 ## Persistent local development
 
+The current smoke explicitly selects extra permissions only for its synthetic disposable administrator, creates synthetic bank/loan/intake records, and uploads a PNG receipt through real HTTPS multipart parsing. It verifies that the runtime evidence volume is writable, the receipt remains quarantined with no scanner, and mandatory proof readiness is not satisfied by an unscanned file. Normal local bootstrap still defaults to three administration capabilities only. No official repayment or ledger posting occurs.
+
 From the repository root after the Java 17 build:
 
 ```text
@@ -63,7 +65,7 @@ docker compose --profile bootstrap run --rm --no-deps bootstrap
 
 The default local login is `local-admin`; the password is in the local `bootstrap_password` file. Bootstrap requires an empty account store, is non-web, and grants only USER_MANAGE/ROLE_MANAGE/GROUP_ASSIGN. Change the temporary password through the existing API. Adding bank/group/loan capabilities requires explicit operator selection as documented in [AUTHENTICATION.md](../backend/AUTHENTICATION.md); there is no automatic Admin bypass. Do not share bootstrap credentials through source or logs. Repeating bootstrap against an initialized account store must fail.
 
-`docker compose down` stops/removes this local project's containers/networks but retains its database volume. `docker compose down --volumes` intentionally destroys this development database; use it only when you want to discard the data. No script automatically deletes a persistent `shg-local` database.
+`docker compose down` removes this local project's containers/networks but retains database/evidence/signature volumes. `docker compose down --volumes` intentionally destroys this development database and stored receipts; use it only when you want to discard those records. No script automatically deletes a persistent `shg-local` database.
 
 ## Readiness and restrictions
 
@@ -71,7 +73,13 @@ The `container` profile moves management to `127.0.0.1:9090` **inside the backen
 
 Application and Nginx use numeric non-root users, read-only root filesystems, dropped capabilities, no-new-privileges and bounded writable `/tmp`. PostgreSQL persists to its own named volume and uses the official image's normal privilege drop. Images are pinned by digest. The Java base is a Java 17 JRE; rebuild and review pins regularly for security fixes. Local HTTP to the private database/backend is confined to Docker networks; production DB TLS and host firewall policy remain release work. Process-local sessions are lost when the backend restarts.
 
-## GitHub Actions
+## Private payment proof and optional scanner
+
+The V7 smoke now also attempts submission with its unscanned synthetic receipt and requires `PAYMENT_PROOF_REQUIRED` instead of creating a request. [PAYMENT_REVIEW.md](../backend/PAYMENT_REVIEW.md) describes the real non-posting submission/independent-review APIs; the default smoke has no malware engine, so positive verification is covered by the PostgreSQL integration protocol fixture. No approval or official posting is performed.
+
+Compose now mounts the private named `evidence` volume for the backend; the image initializes its directory as UID 10001 with private permissions. Include this volume with database backups and manifests. The backend accepts bounded PNG/JPEG/PDF proof through scoped APIs and never serves quarantined/rejected content. Set `SHG_EVIDENCE_SCANNER_HOST=clamav` and run `docker compose --profile evidence up -d` to start the optional pinned ClamAV engine, or configure a trusted private scanner endpoint. No scanner port is published. The scanner needs signature downloads, startup time and additional resources; its real-engine acceptance/signature-update/restore checks remain production gates. The default smoke deliberately leaves the scanner unconfigured and tests fail-closed behavior; integration tests use a deterministic protocol fixture. [Full upload and draft contract](../backend/REPAYMENT_INTAKE.md).
+
+## GitHub Actions workflow
 
 `backend-ci.yml` runs Java 17 Maven clean verification, including mandatory Docker/Testcontainers tests, then the isolated Compose HTTPS smoke. It retains test reports and the tested JAR. It has read-only repository permissions, pinned action commits, no persisted checkout credentials, bounded job time and no deployment/publishing secrets. It uses `pull_request`, not privileged `pull_request_target`. It does not publish an image, create a live account or deploy to a VPS. Dependabot proposes Maven, action and Java 17 base-image updates; review every change and do not auto-merge financial or stack changes. Compose PostgreSQL/Nginx digest refresh remains manual. The hosted workflow is only exercised after pushing the workflow to GitHub; a local equivalent is not a hosted-run result.
 

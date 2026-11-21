@@ -117,6 +117,19 @@ public class LoanRepository {
                 + " :account, :tenure, :frequency, :installment, :rate, :basis, :method, :first, :last, :source, :reason, :actorId, :now)", params);
     }
     public long attachTerms(UUID id, UUID terms) { return attach(id, terms, "latest_terms_id"); }
+    public void requireRepaymentRead(Context context, UUID loan) {
+        Boolean allowed = jdbc.queryForObject(ScopeSql.TREE + "SELECT EXISTS(SELECT 1" + FROM
+                + "WHERE l.id = :id AND (" + ScopeSql.group("g", "record") + " OR " + ScopeSql.group("g", "view") + "))",
+                context.parameters().addValue("id", loan).addValue("record", "REPAYMENT_RECORD").addValue("view", "REPAYMENT_VIEW"), Boolean.class);
+        if (!Boolean.TRUE.equals(allowed)) { throw ApiException.missing(); }
+    }
+    public org.shg.loans.contract.RepaymentLoanDirectory.Snapshot lockRepaymentContext(UUID loan) {
+        return jdbc.query("SELECT * FROM shg_loans WHERE id = :id FOR UPDATE",
+                new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("id", loan),
+                (rs, row) -> new org.shg.loans.contract.RepaymentLoanDirectory.Snapshot(loan, rs.getObject("group_id", UUID.class),
+                        rs.getString("status"), rs.getString("currency"), rs.getObject("latest_terms_id", UUID.class),
+                        rs.getObject("latest_schedule_id", UUID.class))).stream().findFirst().orElseThrow(ApiException::missing);
+    }
     public long attachSchedule(UUID id, UUID schedule) { return attach(id, schedule, "latest_schedule_id"); }
     private long attach(UUID id, UUID snapshot, String trustedColumn) {
         return jdbc.queryForObject("UPDATE shg_loans SET " + trustedColumn + " = :snapshot, version = version + 1 WHERE id = :id RETURNING version",

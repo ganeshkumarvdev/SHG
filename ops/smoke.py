@@ -1,5 +1,6 @@
 """Exercise a disposable HTTPS Compose stack; never use an existing project/database."""
 import hashlib
+import datetime
 import http.cookiejar
 import json
 import os
@@ -7,10 +8,12 @@ from pathlib import Path
 import secrets
 import shutil
 import ssl
+import struct
 import subprocess
 import time
 import urllib.error
 import urllib.request
+import zlib
 from prepare_local import prepare
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +24,7 @@ def main() -> None:
     project = "shg-" + identifier
     directory = ROOT / ".local" / identifier
     environment = dict(os.environ, SHG_LOCAL_DIR=directory.as_posix(), SHG_HTTPS_PORT="0",
-                       SHG_IMAGE_TAG=identifier, SHG_BOOTSTRAP_LOGIN="smoke-admin")
+                       SHG_IMAGE_TAG=identifier, SHG_BOOTSTRAP_LOGIN="smoke-admin", SHG_EVIDENCE_SCANNER_HOST="")
     command = ["docker", "compose", "--project-name", project, "-f", str(ROOT / "compose.yml")]
 
     def compose(*arguments, check=True):
@@ -49,8 +52,8 @@ def main() -> None:
         browser = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context), urllib.request.HTTPCookieProcessor(jar))
         base = f"https://localhost:{port}"
 
-        def request(path, method="GET", payload=None, headers=None, expected=200):
-            data = None if payload is None else json.dumps(payload).encode()
+        def request(path, method="GET", payload=None, headers=None, expected=200, raw=None):
+            data = raw if raw is not None else (None if payload is None else json.dumps(payload).encode())
             request_headers = {"Content-Type": "application/json", **(headers or {})}
             request = urllib.request.Request(base + path, data=data, headers=request_headers, method=method)
             try:
@@ -61,7 +64,7 @@ def main() -> None:
                 body = response.read()
                 if response.status != expected:
                     raise AssertionError(f"{method} {path}: expected {expected}, received {response.status}")
-                return json.loads(body) if body and response.headers.get_content_type() == "application/json" else body, response.headers
+                return json.loads(body) if body and response.headers.get_content_type() in ("application/json", "application/problem+json") else body, response.headers
 
         deadline = time.monotonic() + 30
         while True:
@@ -84,7 +87,8 @@ def main() -> None:
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": "invalid"}, expected=403)
         if sql("SELECT count(*) FROM users") != "0":
             raise AssertionError("Normal migration/startup unexpectedly created a login account")
-        compose("run", "--rm", "--no-deps", "bootstrap")
+        compose("run", "--rm", "--no-deps", "bootstrap", "--spring.main.web-application-type=none", "--shg.bootstrap.enabled=true",
+                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,REPAYMENT_RECORD,REPAYMENT_VIEW")
         password = (directory / "bootstrap_password").read_text(encoding="ascii")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": password},
                 {"X-CSRF-TOKEN": csrf["token"], "Forwarded": "for=203.0.113.1;proto=http",
@@ -103,13 +107,59 @@ def main() -> None:
         csrf, _ = request("/api/v1/auth/csrf")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": "Smoke-Changed-Password-2026"}, {"X-CSRF-TOKEN": csrf["token"]})
         request("/api/v1/users")
-        request("/api/v1/loans")  # Empty, because bootstrap grants no loan permissions.
+        request("/api/v1/loans")
+        csrf, _ = request("/api/v1/auth/csrf")
+
+        def create(path, payload):
+            result, _ = request(path, "POST", payload,
+                                {"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16)}, expected=201)
+            return result
+
+        # Exercise actual multipart parsing, a writable private volume and the
+        # mandatory-proof quarantine gate through TLS, not only MockMvc.
+        village = create("/api/v1/geographical-units", {"code": "SMOKE-V", "name": "Synthetic village", "type": "VILLAGE", "reason": "Smoke test"})
+        group = create("/api/v1/groups", {"code": "SMOKE-G", "name": "Synthetic group", "villageId": village["id"], "reason": "Smoke test"})
+        bank = create("/api/v1/banks", {"code": "SMOKE-B", "name": "Synthetic bank", "reason": "Smoke test"})
+        branch = create("/api/v1/banks/" + bank["id"] + "/branches", {"code": "SMOKE-BR", "name": "Synthetic branch", "reason": "Smoke test"})
+        today = datetime.date.today().isoformat()
+        loan = create("/api/v1/groups/" + group["id"] + "/loans", {"branchId": branch["id"], "registrationReference": "SMOKE-LOAN", "reason": "Smoke test",
+                      "terms": {"effectiveFrom": today, "sanctionedAmount": "1000.00", "disbursedAmount": "0.00", "sanctionDate": today,
+                                "tenure": "Source bank term", "frequency": "Source bank frequency", "sourceReference": "Synthetic letter"}})
+        draft = create("/api/v1/loans/" + loan["loanId"] + "/repayment-drafts", {"facts": {"paymentDate": today, "amount": "0.30", "paymentMode": "SOURCE_MODE"}, "reason": "Synthetic intake"})
+
+        def chunk(kind, data):
+            return struct.pack("!I", len(data)) + kind + data + struct.pack("!I", zlib.crc32(kind + data) & 0xffffffff)
+
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\0" * 14)) + chunk(b"IEND", b"")
+        boundary = "shg-" + secrets.token_hex(12)
+        form = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"expectedVersion\"\r\n\r\n{draft['version']}\r\n"
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"reason\"\r\n\r\nSynthetic receipt\r\n"
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"receipt.png\"\r\nContent-Type: image/png\r\n\r\n").encode() + png + f"\r\n--{boundary}--\r\n".encode()
+        uploaded, _ = request("/api/v1/repayment-drafts/" + draft["draftId"] + "/evidence", "POST",
+                              headers={"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16), "Content-Type": "multipart/form-data; boundary=" + boundary},
+                              expected=202, raw=form)
+        mode = compose("exec", "-T", "backend", "stat", "-c", "%a", "/var/lib/shg/evidence/" + uploaded["evidenceId"] + ".blob").stdout.strip()
+        if mode != "600":
+            raise AssertionError("Private receipt blob is not owner-readable/writable only")
+        evidence_path = "/api/v1/repayment-drafts/" + draft["draftId"] + "/evidence/" + uploaded["evidenceId"]
+        request(evidence_path + "/content", expected=409)
+        scan_error, _ = request(evidence_path + "/security-scan", "POST", {}, {"X-CSRF-TOKEN": csrf["token"]}, expected=503)
+        if scan_error.get("code") != "EVIDENCE_SCAN_UNAVAILABLE":
+            raise AssertionError("Receipt scanning failed before reaching the configured quarantine gate")
+        requirement, _ = request("/api/v1/repayment-drafts/" + draft["draftId"] + "/evidence-requirement")
+        if not requirement["required"] or requirement["uploadRequirementSatisfied"]:
+            raise AssertionError("Unscanned proof satisfied the mandatory receipt requirement")
+        blocked, _ = request("/api/v1/repayment-drafts/" + draft["draftId"] + "/submissions", "POST",
+                             {"expectedVersion": draft["version"], "evidenceIds": [uploaded["evidenceId"]], "reason": "Unscanned receipt cannot be submitted"},
+                             {"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16)}, expected=409)
+        if blocked.get("code") != "PAYMENT_PROOF_REQUIRED":
+            raise AssertionError("The submission endpoint did not enforce clean mandatory proof")
         # Spoofed XFF was overwritten: only the actual proxy-observed address bucket exists.
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "4":
-            raise AssertionError("Migration level differs from the reviewed V1-V4 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "7":
+            raise AssertionError("Migration level differs from the reviewed V1-V7 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -133,7 +183,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: migration/runtime isolation, TLS, cookies, CSRF, sessions, proxy headers and DB readiness.")
+        print("HTTPS Compose smoke passed: migrations, restricted runtime, TLS/CSRF/sessions, private receipt upload/quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

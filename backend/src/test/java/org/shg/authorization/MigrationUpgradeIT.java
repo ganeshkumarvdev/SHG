@@ -32,8 +32,14 @@ class MigrationUpgradeIT {
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
         Flyway.configure().dataSource(source).target("3").load().migrate();
         assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
-        Flyway.configure().dataSource(source).load().migrate();
+        Flyway.configure().dataSource(source).target("4").load().migrate();
         assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
+        Flyway.configure().dataSource(source).target("5").load().migrate();
+        assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
+        Flyway.configure().dataSource(source).target("6").load().migrate();
+        assertEquals(6, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
+        Flyway.configure().dataSource(source).load().migrate();
+        assertEquals(7, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE entity_id = ?", Integer.class, id));
     }
 }

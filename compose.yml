@@ -71,7 +71,12 @@ services:
 
   backend:
     <<: *app
-    networks: [data, proxy]
+    environment:
+      <<: *app-environment
+      SHG_EVIDENCE_ROOT: /var/lib/shg/evidence
+      SHG_EVIDENCE_SCANNER_HOST: ${SHG_EVIDENCE_SCANNER_HOST:-}
+    volumes: ['evidence:/var/lib/shg/evidence']
+    networks: [data, proxy, scanner]
     depends_on:
       grant-runtime: {condition: service_completed_successfully}
 
@@ -115,14 +120,25 @@ services:
     depends_on:
       grant-runtime: {condition: service_completed_successfully}
 
+  clamav:
+    profiles: [evidence]
+    image: clamav/clamav:stable@sha256:12177441d1b40cef3c47b44c4090d59d4babc4c67bedd5af0fa315e603aa6dd8
+    networks: [scanner]
+    volumes: ['scanner-signatures:/var/lib/clamav']
+    mem_limit: 1536m
+    cpus: 1.0
+
 networks:
   data: {internal: true}
+  scanner: {}
   proxy:
     ipam:
       # Keep dynamic backend allocations outside the fixed trusted proxy address.
       config: [{subnet: 172.30.88.0/29, ip_range: 172.30.88.4/30}]
 volumes:
   database:
+  evidence:
+  scanner-signatures:
 secrets:
   postgres_password: {file: '${SHG_LOCAL_DIR:-./.local}/postgres_password'}
   migrator_password: {file: '${SHG_LOCAL_DIR:-./.local}/migrator_password'}

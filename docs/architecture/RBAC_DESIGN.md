@@ -1,5 +1,9 @@
 # Dynamic RBAC and record isolation
 
+V7 review authority: original authors with scoped REPAYMENT_RECORD can submit their own current facts. Review queues need scoped REPAYMENT_VIEW; verification/return additionally require scoped REPAYMENT_VERIFY, rejection also REPAYMENT_REJECT. Every permission must cover the target group through its own valid grant. The same account cannot review its own submission regardless of role or permission combination. Named Admin/Leader/Assistant categories need explicit grants and no role-name bypass exists. All grants/revocation are rechecked before idempotent replay. [Exact current rules](../../backend/PAYMENT_REVIEW.md).
+
+Repayment intake update (2026-11-21): REPAYMENT_RECORD permits capture and reading the author's own drafts in scope. New REPAYMENT_VIEW permits reading all drafts/evidence in the same effective group/area scope, without editing another author's draft. V5 grants none automatically. Upload/scan requests require author-plus-record authority; clean downloads require current read authority. Client-selected Admin/SHG Leader/Assistant verifier eligibility will use explicit REPAYMENT_VERIFY and scope when business verification is implemented; security scanning is neither a human decision nor a role-name bypass. [Runtime contract](../../backend/REPAYMENT_INTAKE.md).
+
 Financial capture update (2026-11-19): new BANK_MANAGE, LOAN_SCHEDULE_MANAGE and LOAN_ACCOUNT_VIEW capabilities receive no automatic grants. Bank writes need organization BANK_MANAGE; loan registration/revision/schedule capture require group-scoped LOAN_CREATE/LOAN_UPDATE/LOAN_SCHEDULE_MANAGE. Loan/history reads need LOAN_VIEW and full account references additionally need LOAN_ACCOUNT_VIEW covering that group. Current authorization precedes retry replay. No role-name bypass or approval capability is introduced.
 
 [Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).

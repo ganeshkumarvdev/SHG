@@ -1,5 +1,9 @@
 # REST API specification proposal
 
+Latest V7 contract: [PAYMENT_REVIEW.md](../../backend/PAYMENT_REVIEW.md) specifies implemented draft submissions, scoped queue/detail/history and independent verification decisions. Expected versions, current permission/scope, clean hash-pinned proof, immutable history and no-self-review are enforced on the server. VERIFIED remains non-posting; approval/ledger/allocation endpoints are not implemented. This contract supersedes earlier statements that all repayment submission/verification routes are unimplemented.
+
+Latest intake/evidence contract (2026-11-21): [REPAYMENT_INTAKE.md](../../backend/REPAYMENT_INTAKE.md) defines author-owned `/repayment-drafts`, retained corrections/cancellation, private multipart proof upload, security scanning, scoped attachment downloads and mandatory current-revision proof readiness. It takes precedence over the early repayment catalogue for the implemented subset. No submitted/verified/approved financial state or posting endpoint is enabled.
+
 Current financial capture contracts (2026-11-19): bank/branch, draft registration, immutable /term-versions and /schedule-versions APIs are implemented. The runtime contract linked below takes precedence over the early financial catalogue for exact DTOs, retry headers, expected versions and account privacy. Activation, payment/ledger/balance, reports, closure and verified attachments remain unimplemented. Public Swagger remains disabled.
 
 [Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).

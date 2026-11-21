@@ -87,7 +87,9 @@ public class FoundationSecurityConfiguration {
                         "/api/v1/users", "/api/v1/users/**", "/api/v1/roles", "/api/v1/roles/**", "/api/v1/permissions",
                         "/api/v1/geographical-units", "/api/v1/geographical-units/**",
                         "/api/v1/groups", "/api/v1/groups/**", "/api/v1/members", "/api/v1/members/**",
-                        "/api/v1/banks", "/api/v1/banks/**", "/api/v1/branches/**", "/api/v1/loans", "/api/v1/loans/**").authenticated()
+                        "/api/v1/banks", "/api/v1/banks/**", "/api/v1/branches/**", "/api/v1/loans", "/api/v1/loans/**",
+                        "/api/v1/repayment-drafts", "/api/v1/repayment-drafts/**",
+                        "/api/v1/repayment-submissions", "/api/v1/repayment-submissions/**").authenticated()
                 .anyRequest().denyAll());
         http.exceptionHandling(errors -> errors
                 .authenticationEntryPoint((request, response, error) -> SecurityProblems.write(response, 401, "AUTHENTICATION_REQUIRED"))

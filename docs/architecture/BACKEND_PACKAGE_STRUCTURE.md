@@ -1,5 +1,9 @@
 # Backend package structure
 
+V7 modules: `submissions` owns immutable requests and receipt pins, scoped read projections and author submission orchestration. `verification` owns immutable human review decisions, calling `submissions.contract.SubmissionReviewDirectory` and `attachments.contract.PaymentProofDirectory`. Submissions depend on repayment/loan/attachment contracts; intake and attachments never call verification. This preserves an acyclic modular monolith. Every command uses service transactions, server-derived identity and safe DTOs. [Current API and invariants](../../backend/PAYMENT_REVIEW.md).
+
+Latest implemented modules (2026-11-21): `repayments` owns preliminary intake drafts/revisions/cancellation and publishes `RepaymentEvidenceDirectory` for safe author/read/locked-upload access. `attachments` owns private evidence blobs, immutable metadata/scan records, bounded validation, scoped downloads and an out-of-transaction scanner orchestrator. It depends on the repayment contract; repayments do not depend on attachments. Repayments obtain scalar bank context through `loans.contract.RepaymentLoanDirectory`. Services retain transaction boundaries; no mutable entity crosses modules. These modules add no Java/Maven dependency and implement no official verification/approval/ledger behavior. [Exact contracts](../../backend/REPAYMENT_INTAKE.md).
+
 Status: proposed, documentation only. Source: BRD §§3–18 and the current task. A single Maven application is sufficient initially; package modules are logical boundaries, not separate deployables. `org.shg` is a placeholder pending confirmation of the organization's owned reverse-domain name.
 
 ```text

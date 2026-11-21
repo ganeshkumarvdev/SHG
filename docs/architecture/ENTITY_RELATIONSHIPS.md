@@ -1,5 +1,33 @@
 # Entity relationships
 
+## Implemented non-posting review (V7)
+
+```mermaid
+erDiagram
+    REPAYMENT_DRAFTS ||--o{ REPAYMENT_SUBMISSIONS : retains
+    REPAYMENT_DRAFT_REVISIONS ||--o| REPAYMENT_SUBMISSIONS : freezes
+    REPAYMENT_SUBMISSIONS ||--|{ REPAYMENT_SUBMISSION_EVIDENCE : pins
+    REPAYMENT_EVIDENCE_FILES ||--o{ REPAYMENT_SUBMISSION_EVIDENCE : references
+    REPAYMENT_SUBMISSIONS ||--o| PAYMENT_VERIFICATIONS : decides
+```
+
+Composite foreign keys bind exact draft/revision/file/hash context. Each request has required proof and at most one independent review decision. Returned corrections create another request; old rows never change. VERIFIED does not create an official financial posting. [Workflow details](../../backend/PAYMENT_REVIEW.md).
+
+## Implemented repayment intake and proof (V5–V6)
+
+```mermaid
+erDiagram
+    SHG_LOANS ||--o{ REPAYMENT_DRAFTS : captures
+    REPAYMENT_DRAFTS ||--|{ REPAYMENT_DRAFT_REVISIONS : retains
+    REPAYMENT_DRAFTS ||--o| REPAYMENT_DRAFT_CANCELLATIONS : records
+    LOAN_TERM_VERSIONS ||--o{ REPAYMENT_DRAFT_REVISIONS : captured_context
+    LOAN_SCHEDULE_VERSIONS o|--o{ REPAYMENT_DRAFT_REVISIONS : captured_context
+    REPAYMENT_DRAFT_REVISIONS ||--o{ REPAYMENT_EVIDENCE_FILES : pins
+    REPAYMENT_EVIDENCE_FILES ||--o| REPAYMENT_EVIDENCE_SCAN_RESULTS : security_check
+```
+
+Composite foreign keys enforce same-loan bank context and exact draft-revision ownership; scan results pin the immutable file hash. Deferred header constraints require the initial revision. Proof availability belongs to the current facts revision and cannot imply business verification. These are intake tables, not official payments/ledger postings. [Runtime contracts](../../backend/REPAYMENT_INTAKE.md).
+
 Implemented subset (2026-11-19): V1–V4 implement identity, geography/groups/members and bank capture. Banks have branches; branches and groups have loans; loans retain term versions and schedule versions; schedule versions reference terms of that same loan and own installments. Composite foreign keys enforce ownership, and a deferred constraint requires initial terms. Users own actor/operation/resource-scoped idempotency records. Payment/ledger relationships in the target diagrams below remain proposed.
 
 [Current bank/loan contracts](../../backend/BANKS_AND_LOANS.md); [validation evidence](../../backend/VALIDATION.md).

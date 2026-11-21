@@ -1,5 +1,7 @@
 # Financial workflow and invariants
 
+Latest implemented workflow (2026-11-21, V7): [PAYMENT_REVIEW.md](../../backend/PAYMENT_REVIEW.md) now provides non-posting submission with exact facts/clean-proof pins, independent verification, return/correct/resubmit, rejection and scoped queues. The author cannot self-review. Returned facts need a new retained revision and clean proof before resubmission. Verification never approves/posts/activates a loan or changes official balances. DRAFT/ACTIVE loan capture can undergo this non-posting review; settled/closed loans block new requests/decisions. Bank context/receipt integrity are required for positive verification; negative return/rejection can resolve changed/unavailable evidence. Earlier notes and the approval/ledger flow below remain historical/planned as indicated.
+
 Status: proposed controls based on BRD §§9–14,17–18. Interest formulas, repayment priority, excess-credit treatment and bank settlement logic are deliberately undefined until bank/client confirmation.
 
 ## Registration and obligations
@@ -66,6 +68,12 @@ Initial release retains a manually captured bank balance/date, statement evidenc
 
 Closure stages: request → evidence verification → authorized approval/rejection/return. Require settled agreed obligations/charges, no unresolved submissions/reversals, reconciled balance, bank closure evidence and retained reference/date. Verification/approval rechecks exact evidence revision. Closure approval obtains the loan lock and rechecks eligibility to prevent races with repayments or reversal. Freeze financial mutations on closed loans; reopening requires a separately approved future policy. Zero scheduled balance alone is insufficient. Closing a loan never closes its group.
 
-## Policy gates
+## Confirmed proof and implemented intake — 2026-11-21
+
+The client requires a payment screenshot, image, PDF or receipt for every repayment, with Admin/SHG Leader/Assistant as intended verifier categories under explicit permission and scope. Self-verification and final approval authority remain unanswered. [REPAYMENT_INTAKE.md](../../backend/REPAYMENT_INTAKE.md) specifies the implemented preliminary drafts and private proof pipeline.
+
+V5/V6 retain author-owned revisions/cancellation and exact revision-bound evidence. Only a matching clean hash-verified receipt can satisfy the mandatory upload-readiness gate; a correction cannot silently reuse proof attached to earlier facts. Unknown/rejected scanner outcomes cannot be downloaded. Scanner IO holds no financial locks and clearance reauthorizes the caller. Security clearance is not human verification. Intake remains DRAFT/CANCELLED; submission, verification, activation, allocations, ledger and balances remain unimplemented. Future financial transitions must re-enforce mandatory current-revision proof and pin its IDs/hashes atomically.
+
+## Remaining policy gates
 
 Confirm component allocation/rounding, partial/advance/excess payments, payment evidence and cash custody, duplicate namespaces, interest/penalty changes, schedule replacement, reversal roles, self-verification/independent approver, grace/cutoff dates, settlement discrepancies and closure evidence. Financial activation must fail closed when a required policy is absent; no default calculator may conceal missing requirements.

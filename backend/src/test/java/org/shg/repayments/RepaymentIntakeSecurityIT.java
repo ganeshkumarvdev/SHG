@@ -1,0 +1,520 @@
+package org.shg.repayments;
+
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.imageio.ImageIO;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.*;
+import org.shg.authorization.domain.Permission;
+import org.shg.users.service.BootstrapAccountService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties={"shg.security.login-account-limit=1000","shg.security.login-address-limit=10000"})
+@AutoConfigureMockMvc @Testcontainers
+class RepaymentIntakeSecurityIT {
+    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17");
+    static final String PASSWORD="Repayment-Password-2026",TEMP="Initial-Repayment-2026";
+    static final Path FILES=temporaryDirectory();
+    static final java.util.concurrent.atomic.AtomicReference<Runnable> SCAN_HOOK=new java.util.concurrent.atomic.AtomicReference<>();
+    static final ServerSocket SCANNER=scanner();
+    static String encoded;
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url",POSTGRES::getJdbcUrl);
+        properties.add("spring.datasource.username",POSTGRES::getUsername);
+        properties.add("spring.datasource.password",POSTGRES::getPassword);
+        properties.add("shg.evidence.storage-root",FILES::toString);
+        properties.add("shg.evidence.scanner-host",()->"127.0.0.1");
+        properties.add("shg.evidence.scanner-port",SCANNER::getLocalPort);
+    }
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired BootstrapAccountService bootstrap;
+    @Autowired PasswordEncoder passwords;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    final JsonMapper json=JsonMapper.builder().build();
+    final LocalDate today=LocalDate.now(ZoneId.of("Asia/Kolkata"));
+    MockHttpSession root;
+    UUID rootId;
+    record Loan(UUID id,UUID group,UUID terms) { }
+    record Draft(UUID id,UUID revision,long version) { }
+    record Actor(UUID id,MockHttpSession session) { }
+    record Grant(UUID group,Set<Permission> permissions) { }
+    @BeforeEach void setup() throws Exception {
+        if(Integer.valueOf(0).equals(jdbc.queryForObject("SELECT count(*) FROM users",Integer.class))) {
+            bootstrap.initialize("repayment-admin",TEMP,Set.of(Permission.GEOGRAPHY_MANAGE,Permission.GROUP_CREATE,
+                    Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
+                    Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT));
+            var session=login("repayment-admin",TEMP);
+            send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
+        }
+        root=login("repayment-admin",PASSWORD);
+        rootId=jdbc.queryForObject("SELECT id FROM users WHERE login_normalized='repayment-admin'",UUID.class);
+        if(encoded==null) { encoded=passwords.encode(PASSWORD); }
+    }
+    @AfterAll static void cleanup() throws IOException {
+        SCANNER.close();
+        try(var paths=Files.list(FILES)) { for(Path path:paths.toList()) { Files.delete(path); } }
+        Files.delete(FILES);
+    }
+
+    @Test void capturePinsBankContextWithoutPostingOrChangingLoanVersion() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root);
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT")).andExpect(jsonPath("$.currentRevision.facts.amount").value("0.30"))
+                .andExpect(jsonPath("$.currentRevision.capturedTermsVersionId").value(loan.terms().toString()))
+                .andExpect(jsonPath("$.currentRevision.captureContextChanged").value(false)).andExpect(jsonPath("$.approvedAmount").doesNotExist());
+        assertEquals(1,jdbc.queryForObject("SELECT version FROM shg_loans WHERE id=?",Integer.class,loan.id()));
+        assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
+        String audit=jdbc.queryForObject("SELECT safe_changes::text FROM audit_logs WHERE entity_id=? AND action='REPAYMENT_DRAFT_CREATED'",String.class,draft.id());
+        assertFalse(audit.contains("SECRET-BANK-REFERENCE")); assertFalse(audit.contains("PRIVATE-REMARK"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM idempotency_records WHERE result_json LIKE '%SECRET-BANK-REFERENCE%'",Integer.class));
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/submission"),root,Map.of(),404);
+        send(post("/api/v1/repayments"),root,Map.of(),403);
+    }
+    @Test void recordPermissionShowsOnlyOwnDraftsAndExplicitViewShowsScopedGroupDrafts() throws Exception {
+        Loan own=loan(),hidden=loan(); Draft administrative=draft(own,root),otherGroup=draft(hidden,root);
+        Actor writer=actor(new Grant(own.group(),Set.of(Permission.REPAYMENT_RECORD)));
+        Draft personal=draft(own,writer.session());
+        mvc.perform(get("/api/v1/repayment-drafts?size=1").secure(true).session(writer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].id").value(personal.id().toString()));
+        read("/api/v1/repayment-drafts/"+administrative.id(),writer.session(),404);
+        read("/api/v1/loans/"+hidden.id()+"/repayment-drafts",writer.session(),404);
+        Actor viewer=actor(new Grant(own.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_RECORD)));
+        mvc.perform(get("/api/v1/repayment-drafts?size=1&page=1").secure(true).session(viewer.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+        read("/api/v1/repayment-drafts/"+otherGroup.id(),viewer.session(),404);
+        send(post("/api/v1/repayment-drafts/"+personal.id()+"/revisions").header("Idempotency-Key",key()),viewer.session(),revise(personal),404);
+    }
+    @Test void permissionsCannotBorrowAnotherGroupsRoleScope() throws Exception {
+        Loan a=loan(),b=loan(); Draft hidden=draft(a,root);
+        Actor mixed=actor(new Grant(a.group(),Set.of(Permission.REPAYMENT_RECORD)),new Grant(b.group(),Set.of(Permission.REPAYMENT_VIEW)));
+        read("/api/v1/repayment-drafts/"+hidden.id(),mixed.session(),404);
+        send(post("/api/v1/loans/"+b.id()+"/repayment-drafts").header("Idempotency-Key",key()),mixed.session(),create(),404);
+    }
+    @Test void revisionsRetainOldFactsAndFlagChangedBankContext() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root);
+        send(post("/api/v1/loans/"+loan.id()+"/term-versions").header("Idempotency-Key",key()),root,
+                Map.of("terms",terms(),"expectedVersion",1,"reason","Bank revised its source terms"),201);
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentRevision.captureContextChanged").value(true));
+        var correction=revise(draft); var facts=facts(); facts.put("amount","1.25"); correction.put("facts",facts);
+        var result=send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,correction,201);
+        assertEquals(2,((Number)JsonPath.read(body(result),"$.version")).intValue());
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()+"/revisions/"+draft.revision()).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts.amount").value("0.30"));
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentRevision.facts.amount").value("1.25")).andExpect(jsonPath("$.currentRevision.captureContextChanged").value(false));
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,correction,409);
+    }
+    @Test void cancellationIsRetainedAndCanBeReplayedEvenAfterLoanClosure() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root);
+        jdbc.update("UPDATE shg_loans SET status='CLOSED' WHERE id=?",loan.id());
+        String key=key(); var command=Map.of("expectedVersion",draft.version(),"reason","Duplicate intake abandoned");
+        var first=send(post("/api/v1/repayment-drafts/"+draft.id()+"/cancellation").header("Idempotency-Key",key),root,command,200);
+        assertEquals(body(first),body(send(post("/api/v1/repayment-drafts/"+draft.id()+"/cancellation").header("Idempotency-Key",key),root,command,200)));
+        read("/api/v1/repayment-drafts/"+draft.id(),root,200);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,revise(draft),409);
+        send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key()),root,create(),409);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_draft_cancellations WHERE draft_id=?",Integer.class,draft.id()));
+    }
+    @Test void replayReauthorizesAndRejectsChangedPayload() throws Exception {
+        Loan loan=loan(); Actor writer=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_RECORD)));
+        String key=key(); var command=create(); var first=send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key),writer.session(),command,201);
+        assertEquals(body(first),body(send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key),writer.session(),command,201)));
+        command.put("reason","Different command"); send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key),writer.session(),command,409);
+        jdbc.update("UPDATE user_group_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",writer.id());
+        command.put("reason","Unverified payment intake"); send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key),writer.session(),command,404);
+    }
+    @Test void concurrentIdenticalRequestsCreateOnlyOneDraft() throws Exception {
+        Loan loan=loan(); String key=key(),token=csrf(root),payload=json.writeValueAsString(create()); var pool=Executors.newFixedThreadPool(2);
+        try {
+            var first=pool.submit(()->raw("/api/v1/loans/"+loan.id()+"/repayment-drafts",key,token,payload));
+            var second=pool.submit(()->raw("/api/v1/loans/"+loan.id()+"/repayment-drafts",key,token,payload));
+            var a=first.get(); var b=second.get(); assertEquals(201,a.getResponse().getStatus()); assertEquals(201,b.getResponse().getStatus()); assertEquals(body(a),body(b));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_drafts WHERE loan_id=?",Integer.class,loan.id()));
+    }
+    @Test void competingCorrectionsRejectTheStaleWriter() throws Exception {
+        Draft draft=draft(loan(),root); String token=csrf(root),payload=json.writeValueAsString(revise(draft)); var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->raw("/api/v1/repayment-drafts/"+draft.id()+"/revisions",key(),token,payload).getResponse().getStatus());
+            var b=pool.submit(()->raw("/api/v1/repayment-drafts/"+draft.id()+"/revisions",key(),token,payload).getResponse().getStatus());
+            assertEquals(Set.of(201,409),Set.of(a.get(),b.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM repayment_draft_revisions WHERE draft_id=?",Integer.class,draft.id()));
+    }
+    @Test void validationRejectsZeroNumericMoneyMassAssignmentAndMissingVersions() throws Exception {
+        Loan loan=loan(); var command=create();
+        for(Object bad:List.of("0.00",12.3,"1.234","-1.00")) {
+            var facts=facts(); facts.put("amount",bad); command.put("facts",facts);
+            send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key()),root,command,400);
+        }
+        command=create(); command.put("status","APPROVED"); send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key()),root,command,400);
+        Draft draft=draft(loan,root);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,Map.of("facts",facts(),"reason","No expected version"),400);
+        mvc.perform(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").secure(true).session(root).contentType("application/json").content(json.writeValueAsString(create()))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/repayment-drafts").secure(true)).andExpect(status().isUnauthorized());
+    }
+    @Test void nestedHistoryAndDatabaseIdentityLinksCannotBeSubstituted() throws Exception {
+        Loan a=loan(),b=loan(); Draft first=draft(a,root),second=draft(b,root);
+        read("/api/v1/repayment-drafts/"+first.id()+"/revisions/"+second.revision(),root,404);
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE repayment_drafts SET loan_id=? WHERE id=?",b.id(),first.id()));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE repayment_draft_revisions SET amount=5 WHERE id=?",first.revision()));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_drafts WHERE id=?",first.id()));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO repayment_drafts(id,loan_id,created_by) VALUES (?,?,?)",UUID.randomUUID(),a.id(),rootId));
+    }
+    @Test void auditFailureRollsBackIntakeAndRetryRecords() throws Exception {
+        Loan loan=loan(); long retries=jdbc.queryForObject("SELECT count(*) FROM idempotency_records",Long.class); rejectAudit("REPAYMENT_DRAFT_CREATED");
+        try {
+            send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key()),root,create(),500);
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_drafts WHERE loan_id=?",Integer.class,loan.id()));
+            assertEquals(retries,jdbc.queryForObject("SELECT count(*) FROM idempotency_records",Long.class));
+        } finally { restoreAudit(); }
+    }
+    @Test void proofIsMandatoryAndQuarantinedUntilScannedThenDownloadedAsPrivateAttachment() throws Exception {
+        Draft draft=draft(loan(),root);
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()+"/evidence-requirement").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.required").value(true)).andExpect(jsonPath("$.uploadRequirementSatisfied").value(false));
+        byte[] data=png(); UUID id=upload(draft,root,"receipt.png","image/png",data,key(),202);
+        read("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/content",root,409);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/security-scan"),root,Map.of(),200);
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/content").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(header().string("Content-Disposition",org.hamcrest.Matchers.startsWith("attachment;"))).andExpect(content().bytes(data));
+        mvc.perform(get("/api/v1/repayment-drafts/"+draft.id()+"/evidence-requirement").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.uploadRequirementSatisfied").value(true));
+        assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,draft.id()));
+    }
+    @Test void malformedImagesMimeSpoofingTraversalAndOversizedUploadsAreRejected() throws Exception {
+        Draft draft=draft(loan(),root);
+        upload(draft,root,"../receipt.png","image/png",png(),key(),400);
+        upload(draft,root,"receipt.png","application/pdf",png(),key(),415);
+        upload(draft,root,"receipt.svg","image/svg+xml","<svg/>".getBytes(StandardCharsets.UTF_8),key(),415);
+        upload(draft,root,"receipt.png","image/png",new byte[]{(byte)137,80,78,71,13,10,26,10},key(),400);
+        upload(draft,root,"receipt.pdf","application/pdf",new byte[10*1024*1024+1],key(),413);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_evidence_files WHERE draft_id=?",Integer.class,draft.id()));
+    }
+    @Test void failedOrRejectedScansNeverAllowDownloads() throws Exception {
+        Draft draft=draft(loan(),root);
+        UUID rejected=upload(draft,root,"receipt.png","image/png",marked("MALWARE_TEST_MARKER"),key(),202);
+        var result=send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+rejected+"/security-scan"),root,Map.of(),200);
+        assertEquals("REJECTED",field(result,"$.status")); read("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+rejected+"/content",root,409);
+        UUID failed=upload(draft,root,"receipt.png","image/png",marked("SCAN_ERROR_MARKER"),key(),202);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+failed+"/security-scan"),root,Map.of(),503);
+        read("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+failed+"/content",root,409);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_evidence_scan_results WHERE evidence_id=?",Integer.class,failed));
+    }
+    @Test void evidenceMustBelongToTheRequestedDraftAndCurrentFactsNeedTheirOwnProof() throws Exception {
+        Draft a=draft(loan(),root),b=draft(loan(),root); UUID id=upload(a,root,"receipt.png","image/png",png(),key(),202);
+        send(post("/api/v1/repayment-drafts/"+a.id()+"/evidence/"+id+"/security-scan"),root,Map.of(),200);
+        read("/api/v1/repayment-drafts/"+b.id()+"/evidence/"+id+"/content",root,404);
+        send(post("/api/v1/repayment-drafts/"+a.id()+"/revisions").header("Idempotency-Key",key()),root,revise(a),201);
+        mvc.perform(get("/api/v1/repayment-drafts/"+a.id()+"/evidence-requirement").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cleanEvidenceCount").value(0)).andExpect(jsonPath("$.uploadRequirementSatisfied").value(false));
+        upload(a,root,"receipt.png","image/png",png(),key(),409);
+        read("/api/v1/repayment-drafts/"+a.id()+"/evidence/"+id+"/content",root,200);
+    }
+    @Test void evidenceUploadRetryDoesNotDuplicateBlobsAndAuditFailureCleansUncommittedFile() throws Exception {
+        Draft draft=draft(loan(),root); String key=key(); byte[] data=png();
+        UUID first=upload(draft,root,"receipt.png","image/png",data,key,202);
+        assertEquals(first,upload(draft,root,"receipt.png","image/png",data,key,202));
+        long count=fileCount(); rejectAudit("PAYMENT_EVIDENCE_UPLOADED");
+        try { upload(draft,root,"another.png","image/png",data,key(),500); assertEquals(count,fileCount()); }
+        finally { restoreAudit(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_evidence_files WHERE draft_id=?",Integer.class,draft.id()));
+    }
+    @Test void unauthorizedEvidenceReadsAndUploadsDoNotExposeOrCreateFiles() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); Actor other=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_RECORD)));
+        long count=fileCount(); upload(draft,other.session(),"receipt.png","image/png",png(),key(),404);
+        read("/api/v1/repayment-drafts/"+draft.id()+"/evidence",other.session(),404); assertEquals(count,fileCount());
+    }
+    @Test void blobTamperingIsDetectedBeforeReturningReceiptBytes() throws Exception {
+        Draft draft=draft(loan(),root); UUID id=upload(draft,root,"receipt.png","image/png",png(),key(),202);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/security-scan"),root,Map.of(),200);
+        Files.writeString(FILES.resolve(id+".blob"),"tampered");
+        read("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/content",root,409);
+        read("/api/v1/repayment-drafts/"+draft.id()+"/evidence-requirement",root,409);
+    }
+    @Test void evidenceAndScanHistoryAreAppendOnly() throws Exception {
+        Draft draft=draft(loan(),root); UUID id=upload(draft,root,"receipt.png","image/png",png(),key(),202);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/security-scan"),root,Map.of(),200);
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_evidence_files WHERE id=?",id));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE repayment_evidence_scan_results SET verdict='CLEAN' WHERE evidence_id=?",id));
+    }
+    @Test void scannerDoesNotHoldDatabaseLocksAndRechecksAuthorizationBeforeClearance() throws Exception {
+        Loan loan=loan(); Actor author=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_RECORD)));
+        Draft draft=draft(loan,author.session()); UUID id=upload(draft,author.session(),"receipt.png","image/png",png(),key(),202);
+        var started=new CountDownLatch(1); var release=new CountDownLatch(1); var pool=Executors.newFixedThreadPool(2);
+        SCAN_HOOK.set(()->{ started.countDown(); try { release.await(20,TimeUnit.SECONDS); } catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); } });
+        try {
+            var scanning=pool.submit(()->send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/security-scan"),author.session(),Map.of(),404));
+            assertTrue(started.await(5,TimeUnit.SECONDS));
+            // An unrelated guarded mutation must finish while the scanner is still waiting.
+            pool.submit(()->draft(loan,root)).get(5,TimeUnit.SECONDS);
+            jdbc.update("UPDATE user_group_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",author.id());
+            release.countDown(); scanning.get(5,TimeUnit.SECONDS);
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_evidence_scan_results WHERE evidence_id=?",Integer.class,id));
+        } finally { release.countDown(); SCAN_HOOK.set(null); pool.shutdownNow(); }
+    }
+
+    @Test void submissionRequiresSelectedCleanProofAndFreezesTheExactFacts() throws Exception {
+        Draft draft=draft(loan(),root); UUID receipt=upload(draft,root,"receipt.png","image/png",png(),key(),202);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/submissions").header("Idempotency-Key",key()),root,
+                Map.of("expectedVersion",1,"evidenceIds",List.of(),"reason","Missing proof"),400);
+        submit(draft,List.of(receipt),key(),409);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+receipt+"/security-scan"),root,Map.of(),200);
+        var submitted=submit(draft,List.of(receipt),key(),201); UUID id=UUID.fromString(field(submitted,"$.submissionId"));
+        mvc.perform(get("/api/v1/repayment-submissions/"+id).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUBMITTED")).andExpect(jsonPath("$.revision.id").value(draft.revision().toString()))
+                .andExpect(jsonPath("$.proof[0].evidenceId").value(receipt.toString())).andExpect(jsonPath("$.currentDraftVersion").value(2));
+        var frozen=new Draft(draft.id(),draft.revision(),2);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,revise(frozen),409);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/cancellation").header("Idempotency-Key",key()),root,Map.of("expectedVersion",2,"reason","Cannot remove submitted facts"),409);
+        upload(frozen,root,"another.png","image/png",png(),key(),409);
+    }
+    @Test void independentVerificationRetainsProofAndHasNoLedgerOrLoanBalanceEffect() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID receipt=clean(draft); UUID submission=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
+        Actor verifier=reviewer(loan);
+        var result=review(submission,verifier.session(),"VERIFIED",2,key(),200); assertEquals("VERIFIED",field(result,"$.status"));
+        mvc.perform(get("/api/v1/repayment-submissions/"+submission).secure(true).session(verifier.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision.reviewedBy").value(verifier.id().toString())).andExpect(jsonPath("$.revision.facts.amount").value("0.30"));
+        assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
+        assertEquals(1,jdbc.queryForObject("SELECT version FROM shg_loans WHERE id=?",Integer.class,loan.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('financial_ledger_entries','repayment_allocations')",Integer.class));
+        send(post("/api/v1/repayment-submissions/"+submission+"/approval"),root,Map.of(),404);
+    }
+    @Test void evenTheAdministratorCannotReviewTheirOwnSubmission() throws Exception {
+        Draft draft=draft(loan(),root); UUID submission=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
+        for(String verdict:List.of("VERIFIED","RETURNED_FOR_CORRECTION","REJECTED")) { review(submission,root,verdict,2,key(),403); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=?",Integer.class,submission));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO payment_verifications(id,submission_id,verdict,reviewed_by,reason) VALUES (?,?,'VERIFIED',?,'Attempt self review')",UUID.randomUUID(),submission,rootId));
+    }
+    @Test void returnedPaymentNeedsNewFactsAndNewRevisionBoundProofBeforeResubmission() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID oldReceipt=clean(draft); UUID first=UUID.fromString(field(submit(draft,List.of(oldReceipt),key(),201),"$.submissionId"));
+        Actor verifier=reviewer(loan); review(first,verifier.session(),"RETURNED_FOR_CORRECTION",2,key(),200);
+        submit(new Draft(draft.id(),draft.revision(),3),List.of(oldReceipt),key(),409);
+        var correction=send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,revise(new Draft(draft.id(),draft.revision(),3)),201);
+        var corrected=new Draft(draft.id(),UUID.fromString(field(correction,"$.revisionId")),4);
+        submit(corrected,List.of(oldReceipt),key(),404);
+        UUID second=UUID.fromString(field(submit(corrected,List.of(clean(corrected)),key(),201),"$.submissionId"));
+        assertNotEquals(first,second); review(second,verifier.session(),"VERIFIED",5,key(),200);
+        mvc.perform(get("/api/v1/repayment-submissions/"+first).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RETURNED_FOR_CORRECTION")).andExpect(jsonPath("$.currentRequest").value(false));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM repayment_submissions WHERE draft_id=?",Integer.class,draft.id()));
+    }
+    @Test void reviewQueueFiltersGroupsBeforeCountAndPaginationAndRequiresItsOwnPermissionScope() throws Exception {
+        Loan a=loan(),b=loan(); Draft own=draft(a,root),hidden=draft(b,root);
+        UUID visible=UUID.fromString(field(submit(own,List.of(clean(own)),key(),201),"$.submissionId"));
+        UUID invisible=UUID.fromString(field(submit(hidden,List.of(clean(hidden)),key(),201),"$.submissionId"));
+        Actor mixed=actor(new Grant(a.group(),Set.of(Permission.REPAYMENT_VIEW)),new Grant(b.group(),Set.of(Permission.REPAYMENT_VERIFY)));
+        mvc.perform(get("/api/v1/repayment-submissions?status=SUBMITTED&size=1").secure(true).session(mixed.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].id").value(visible.toString()));
+        read("/api/v1/repayment-submissions/"+invisible,mixed.session(),404); review(visible,mixed.session(),"VERIFIED",2,key(),404);
+        Actor authorOnly=actor(new Grant(a.group(),Set.of(Permission.REPAYMENT_RECORD)));
+        read("/api/v1/repayment-submissions/"+visible,authorOnly.session(),404);
+    }
+    @Test void rejectionRequiresExplicitRejectionAuthorityAndRetainsTerminalHistory() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID submission=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
+        review(submission,reviewer(loan).session(),"REJECTED",2,key(),404);
+        Actor rejecting=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT)));
+        review(submission,rejecting.session(),"REJECTED",2,key(),200);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/revisions").header("Idempotency-Key",key()),root,revise(new Draft(draft.id(),draft.revision(),3)),409);
+        assertEquals("REJECTED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,draft.id()));
+    }
+    @Test void submittedReceiptAndFactsCannotBeReplacedBySqlOrExtraProofLinks() throws Exception {
+        Draft draft=draft(loan(),root); UUID selected=clean(draft),extra=clean(draft);
+        UUID submission=UUID.fromString(field(submit(draft,List.of(selected),key(),201),"$.submissionId"));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_submissions WHERE id=?",submission));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE repayment_submission_evidence SET sha256=sha256 WHERE submission_id=?",submission));
+        String hash=jdbc.queryForObject("SELECT sha256 FROM repayment_evidence_files WHERE id=?",String.class,extra);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO repayment_submission_evidence(submission_id,draft_id,revision_id,evidence_id,sha256) VALUES (?,?,?,?,?)",submission,draft.id(),draft.revision(),extra,hash));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO repayment_submissions(id,draft_id,loan_id,revision_id,submitted_by,reason) SELECT ?,id,loan_id,current_revision_id,created_by,'No proof' FROM repayment_drafts WHERE id=?",UUID.randomUUID(),draft.id()));
+    }
+    @Test void competingVerifiersCommitOnlyOneDecision() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID submission=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
+        Actor first=reviewer(loan),second=reviewer(loan); var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->reviewRaw(submission,first.session(),"VERIFIED",2,key()));
+            var b=pool.submit(()->reviewRaw(submission,second.session(),"RETURNED_FOR_CORRECTION",2,key()));
+            assertEquals(Set.of(200,409),Set.of(a.get(),b.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=?",Integer.class,submission));
+    }
+    @Test void retriesReplayCommittedResultsButReauthorizeTheReviewer() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); List<UUID> proof=List.of(clean(draft)); String submitKey=key();
+        var first=submit(draft,proof,submitKey,201); assertEquals(body(first),body(submit(draft,proof,submitKey,201)));
+        UUID submission=UUID.fromString(field(first,"$.submissionId")); Actor verifier=reviewer(loan); String reviewKey=key();
+        var decided=review(submission,verifier.session(),"VERIFIED",2,reviewKey,200);
+        assertEquals(body(decided),body(review(submission,verifier.session(),"VERIFIED",2,reviewKey,200)));
+        review(submission,verifier.session(),"RETURNED_FOR_CORRECTION",2,reviewKey,409);
+        jdbc.update("UPDATE user_group_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",verifier.id());
+        review(submission,verifier.session(),"VERIFIED",2,reviewKey,404);
+    }
+    @Test void changedBankContextOrTamperedProofBlocksVerificationButCanBeReturnedForCorrection() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID receipt=clean(draft); UUID submission=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
+        send(post("/api/v1/loans/"+loan.id()+"/term-versions").header("Idempotency-Key",key()),root,Map.of("terms",terms(),"expectedVersion",1,"reason","Bank source changed"),201);
+        Actor verifier=reviewer(loan); review(submission,verifier.session(),"VERIFIED",2,key(),409);
+        Files.writeString(FILES.resolve(receipt+".blob"),"unavailable proof");
+        review(submission,verifier.session(),"RETURNED_FOR_CORRECTION",2,key(),200);
+    }
+    @Test void hashIntegrityIsRecheckedAtVerification() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID receipt=clean(draft); UUID submission=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
+        Files.writeString(FILES.resolve(receipt+".blob"),"tampered after submission");
+        review(submission,reviewer(loan).session(),"VERIFIED",2,key(),409);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=?",Integer.class,submission));
+    }
+    @Test void auditFailureRollsBackSubmissionAndItsFrozenState() throws Exception {
+        Draft draft=draft(loan(),root); UUID receipt=clean(draft); rejectAudit("PAYMENT_SUBMITTED");
+        try {
+            submit(draft,List.of(receipt),key(),500);
+            assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,draft.id()));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_submissions WHERE draft_id=?",Integer.class,draft.id()));
+        } finally { restoreAudit(); }
+    }
+    @Test void auditFailureRollsBackDecisionAndReviewState() throws Exception {
+        Loan loan=loan(); Draft draft=draft(loan,root); UUID submission=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId")); Actor verifier=reviewer(loan);
+        rejectAudit("PAYMENT_VERIFIED");
+        try {
+            review(submission,verifier.session(),"VERIFIED",2,key(),500);
+            assertEquals("SUBMITTED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,draft.id()));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=?",Integer.class,submission));
+        } finally { restoreAudit(); }
+    }
+    @Test void wrongDraftProofAndMassAssignedApprovalAreRejected() throws Exception {
+        Draft a=draft(loan(),root),b=draft(loan(),root); UUID proof=clean(b);
+        submit(a,List.of(proof),key(),404);
+        var command=new HashMap<String,Object>(Map.of("expectedVersion",1,"evidenceIds",List.of(proof),"reason","Forged approval","status","APPROVED"));
+        send(post("/api/v1/repayment-drafts/"+a.id()+"/submissions").header("Idempotency-Key",key()),root,command,400);
+    }
+    @Test void databaseRejectsProoflessPublicationAndDecisionsWithoutMatchingWorkflowState() throws Exception {
+        Loan loan=loan(); Draft missing=draft(loan,root); UUID id=UUID.randomUUID();
+        var failure=assertThrows(RuntimeException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            jdbc.update("INSERT INTO repayment_submissions(id,draft_id,loan_id,revision_id,submitted_by,reason) VALUES (?,?,?,?,?,'Missing proof test')",id,missing.id(),loan.id(),missing.revision(),rootId);
+            jdbc.update("UPDATE repayment_drafts SET status='SUBMITTED',latest_submission_id=?,version=version+1 WHERE id=?",id,missing.id());
+        }));
+        Throwable cause=failure; while(cause.getCause()!=null) { cause=cause.getCause(); }
+        assertTrue(cause.getMessage().contains("Payment proof is mandatory"),cause.toString());
+        assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,missing.id()));
+        Draft valid=draft(loan,root); UUID submission=UUID.fromString(field(submit(valid,List.of(clean(valid)),key(),201),"$.submissionId"));
+        Actor independent=reviewer(loan);
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO payment_verifications(id,submission_id,verdict,reviewed_by,reason) VALUES (?,?,'VERIFIED',?,'Missing state transition')",UUID.randomUUID(),submission,independent.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=?",Integer.class,submission));
+    }
+
+    private Actor reviewer(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY))); }
+    private UUID clean(Draft draft) throws Exception {
+        UUID id=upload(draft,root,"receipt.png","image/png",png(),key(),202);
+        send(post("/api/v1/repayment-drafts/"+draft.id()+"/evidence/"+id+"/security-scan"),root,Map.of(),200); return id;
+    }
+    private MvcResult submit(Draft draft,List<UUID> proof,String key,int expected) throws Exception {
+        return send(post("/api/v1/repayment-drafts/"+draft.id()+"/submissions").header("Idempotency-Key",key),root,
+                Map.of("expectedVersion",draft.version(),"evidenceIds",proof,"reason","Submit retained payment facts and receipt"),expected);
+    }
+    private MvcResult review(UUID id,MockHttpSession actor,String verdict,long version,String key,int expected) throws Exception {
+        return send(post("/api/v1/repayment-submissions/"+id+"/verification-decisions").header("Idempotency-Key",key),actor,
+                Map.of("verdict",verdict,"expectedVersion",version,"reason","Independent payment proof review"),expected);
+    }
+    private int reviewRaw(UUID id,MockHttpSession actor,String verdict,long version,String key) throws Exception {
+        return mvc.perform(post("/api/v1/repayment-submissions/"+id+"/verification-decisions").secure(true).session(actor).header("X-CSRF-TOKEN",csrf(actor)).header("Idempotency-Key",key)
+                .contentType("application/json").content(json.writeValueAsString(Map.of("verdict",verdict,"expectedVersion",version,"reason","Competing review")))).andReturn().getResponse().getStatus();
+    }
+
+    private Loan loan() throws Exception {
+        UUID village=UUID.fromString(field(send(post("/api/v1/geographical-units"),root,Map.of("code","V"+key(),"name","Village","type","VILLAGE","reason","Reference"),201),"$.id"));
+        UUID group=UUID.fromString(field(send(post("/api/v1/groups"),root,Map.of("code","G"+key(),"name","Repayment group","villageId",village,"reason","Reference"),201),"$.id"));
+        UUID bank=UUID.fromString(field(send(post("/api/v1/banks"),root,Map.of("code","B"+key(),"name","Bank","reason","Reference"),201),"$.id"));
+        UUID branch=UUID.fromString(field(send(post("/api/v1/banks/"+bank+"/branches"),root,Map.of("code","BRANCH","name","Branch","reason","Reference"),201),"$.id"));
+        var result=send(post("/api/v1/groups/"+group+"/loans").header("Idempotency-Key",key()),root,
+                Map.of("branchId",branch,"registrationReference",key(),"terms",terms(),"reason","Capture bank terms"),201);
+        return new Loan(UUID.fromString(field(result,"$.loanId")),group,UUID.fromString(field(result,"$.versionId")));
+    }
+    private Map<String,Object> terms() { return new HashMap<>(Map.of("effectiveFrom",today.toString(),"sanctionedAmount","100000.00","disbursedAmount","0.00", "sanctionDate",today.toString(),"tenure","Bank term","frequency","Bank frequency","sourceReference","Bank letter")); }
+    private Map<String,Object> facts() { return new HashMap<>(Map.of("paymentDate",today.toString(),"amount","0.30","paymentMode","BANK_STATED_MODE","bankReference","SECRET-BANK-REFERENCE","remarks","PRIVATE-REMARK")); }
+    private Map<String,Object> create() { return new HashMap<>(Map.of("facts",facts(),"reason","Unverified payment intake")); }
+    private Map<String,Object> revise(Draft draft) { return new HashMap<>(Map.of("facts",facts(),"expectedVersion",draft.version(),"reason","Correct intake facts")); }
+    private Draft draft(Loan loan,MockHttpSession actor) throws Exception {
+        var result=send(post("/api/v1/loans/"+loan.id()+"/repayment-drafts").header("Idempotency-Key",key()),actor,create(),201);
+        Number version=JsonPath.read(body(result),"$.version"); return new Draft(UUID.fromString(field(result,"$.draftId")),UUID.fromString(field(result,"$.revisionId")),version.longValue());
+    }
+    private UUID upload(Draft draft,MockHttpSession session,String name,String type,byte[] data,String key,int expected) throws Exception {
+        var result=mvc.perform(multipart("/api/v1/repayment-drafts/"+draft.id()+"/evidence").file(new MockMultipartFile("file",name,type,data))
+                .param("expectedVersion",Long.toString(draft.version())).param("reason","Attach payment receipt").secure(true).session(session)
+                .header("Idempotency-Key",key).header("X-CSRF-TOKEN",csrf(session))).andExpect(status().is(expected)).andReturn();
+        return expected==202?UUID.fromString(field(result,"$.evidenceId")):null;
+    }
+    private Actor actor(Grant... grants) throws Exception {
+        UUID id=UUID.randomUUID(); String login="intake-"+id;
+        jdbc.update("INSERT INTO users(id,login_normalized,password_hash,active,must_change_password) VALUES (?,?,?,TRUE,FALSE)",id,login,encoded);
+        for(Grant grant:grants) {
+            UUID role=UUID.randomUUID(),assignment=UUID.randomUUID(); jdbc.update("INSERT INTO roles(id,code,display_name) VALUES (?,?,'Intake fixture')",role,"R_"+key());
+            for(Permission permission:grant.permissions()) { jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,?)",role,permission.name()); }
+            Timestamp from=Timestamp.from(Instant.now().minusSeconds(60));
+            jdbc.update("INSERT INTO user_roles(id,user_id,role_id,valid_from,granted_by) VALUES (?,?,?,?,?)",assignment,id,role,from,rootId);
+            jdbc.update("INSERT INTO user_group_assignments(id,user_role_id,group_id,valid_from,granted_by) VALUES (?,?,?,?,?)",UUID.randomUUID(),assignment,grant.group(),from,rootId);
+        }
+        return new Actor(id,login(login,PASSWORD));
+    }
+    private static Path temporaryDirectory() { try { return Files.createTempDirectory("shg-repayment-evidence-"); } catch(IOException error) { throw new ExceptionInInitializerError(error); } }
+    private static ServerSocket scanner() {
+        try {
+            var server=new ServerSocket(0,10,java.net.InetAddress.getLoopbackAddress());
+            var thread=new Thread(()->{
+                while(!server.isClosed()) {
+                    try(var socket=server.accept()) {
+                        var input=new DataInputStream(socket.getInputStream()); input.readNBytes(10); var received=new ByteArrayOutputStream(); int size;
+                        while((size=input.readInt())>0) { received.write(input.readNBytes(size)); }
+                        String data=received.toString(StandardCharsets.ISO_8859_1);
+                        var hook=SCAN_HOOK.getAndSet(null); if(hook!=null) { hook.run(); }
+                        String reply=data.contains("MALWARE_TEST_MARKER")?"stream: Harmless.Test.Marker FOUND":data.contains("SCAN_ERROR_MARKER")?"stream: ERROR":"stream: OK";
+                        socket.getOutputStream().write((reply+'\0').getBytes(StandardCharsets.US_ASCII));
+                    } catch(IOException failure) { if(server.isClosed()) { break; } }
+                }
+            },"test-clamav-protocol"); thread.setDaemon(true); thread.start(); return server;
+        } catch(IOException error) { throw new ExceptionInInitializerError(error); }
+    }
+    private static byte[] png() throws IOException { var output=new ByteArrayOutputStream(); ImageIO.write(new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB),"png",output); return output.toByteArray(); }
+    private static byte[] marked(String marker) throws IOException { var output=new ByteArrayOutputStream(); output.write(png()); output.write(marker.getBytes(StandardCharsets.US_ASCII)); return output.toByteArray(); }
+    private long fileCount() throws IOException { try(var files=Files.list(FILES)) { return files.count(); } }
+    private void rejectAudit(String action) {
+        jdbc.execute("CREATE FUNCTION test_reject_intake_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='"+action+"' THEN RAISE EXCEPTION 'injected failure'; END IF; RETURN NEW; END $$");
+        jdbc.execute("CREATE TRIGGER test_intake_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION test_reject_intake_audit()");
+    }
+    private void restoreAudit() { jdbc.execute("DROP TRIGGER test_intake_audit ON audit_logs"); jdbc.execute("DROP FUNCTION test_reject_intake_audit()"); }
+    private String key() { return UUID.randomUUID().toString(); }
+    private MockHttpSession login(String login,String password) throws Exception { var session=new MockHttpSession(); send(post("/api/v1/auth/login"),session,Map.of("login",login,"password",password),200); return session; }
+    private String csrf(MockHttpSession session) throws Exception { return field(read("/api/v1/auth/csrf",session,200),"$.token"); }
+    private MvcResult read(String path,MockHttpSession session,int expected) throws Exception { return mvc.perform(get(path).secure(true).session(session)).andExpect(status().is(expected)).andReturn(); }
+    private MvcResult send(MockHttpServletRequestBuilder request,MockHttpSession session,Object payload,int expected) throws Exception {
+        return mvc.perform(request.secure(true).session(session).header("X-CSRF-TOKEN",csrf(session)).contentType("application/json").content(json.writeValueAsString(payload)))
+                .andExpect(status().is(expected)).andReturn();
+    }
+    private MvcResult raw(String path,String key,String token,String payload) throws Exception { return mvc.perform(post(path).secure(true).session(root).header("Idempotency-Key",key).header("X-CSRF-TOKEN",token).contentType("application/json").content(payload)).andReturn(); }
+    private String body(MvcResult result) throws Exception { return result.getResponse().getContentAsString(StandardCharsets.UTF_8); }
+    private String field(MvcResult result,String path) throws Exception { return JsonPath.read(body(result),path); }
+}
