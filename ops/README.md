@@ -1,6 +1,8 @@
 # Local HTTPS runtime and CI
 
-This is a development/verification environment for the current backend, not a VPS production deployment. It contains no Angular project and exposes no official payment/ledger/activation behavior. Java stays **17**, Boot **4.1.2**, tests **JUnit 6**. Use Linux containers with Docker Compose v2, a JDK 17 build environment, Python 3 and OpenSSL. No Python package installation is needed.
+V9 update: the disposable HTTPS smoke now selects MANUAL allocation during registration, captures a bank schedule, performs Admin loan approval, checks ACTIVE status and reads the retained approval. Its synthetic bootstrap explicitly receives `LOAN_APPROVE` and schedule capture permissions; normal bootstrap grants remain unchanged. Official payment approval, allocations and ledger are still absent. [Loan approval contract](../backend/LOAN_APPROVAL.md).
+
+This is a development/verification environment for the current backend, not a VPS production deployment. It contains no Angular project and does not post official payments or ledger entries. V9 supports Admin loan approval/activation as documented above. Java stays **17**, Boot **4.1.2**, tests **JUnit 6**. Use Linux containers with Docker Compose v2, a JDK 17 build environment, Python 3 and OpenSSL. No Python package installation is needed.
 
 ## Build and smoke-test
 

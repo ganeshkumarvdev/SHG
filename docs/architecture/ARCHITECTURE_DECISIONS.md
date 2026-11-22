@@ -1,5 +1,9 @@
 # Architecture decisions and client validation register
 
+## V9 — Admin loan approval and allocation intent (2026-11-22)
+
+Implemented [versioned settings and Admin loan approval](../../backend/LOAN_APPROVAL.md) without introducing payment posting. `LOAN_APPROVE` requires organization authority, independent of role names. An omitted registration mode produces an unconfigured draft for compatibility; approval cannot infer a default. MANUAL activation pins current effective bank source snapshots and latest settings. AUTOMATIC selection records intent but returns a clear conflict on activation until bank rules are confirmed. Multiple loans per group are supported with separate approvals. Approved context remains frozen pending a future rescheduling/policy-change workflow. Historical ACTIVE loans are not retroactively declared approved. Loan registrar self-approval is permitted with Admin authority; payment contributor self-review remains prohibited. Final verifier/approver separation is still unresolved.
+
 Latest continuation (2026-11-21, V7): implement non-posting submission with pinned clean proof and independent verification/return/rejection. This uses a no-self-review security baseline; approval to continue is not approval of bank calculation/allocation or posting rules. Captured DRAFT/ACTIVE loans can undergo non-posting claim review without activation or balance effect. Positive verification requires current bank context/intact proof; a negative return/rejection can resolve stale context. Returned intake needs a new retained revision and new revision-bound proof before resubmission. Final approval/ledger remains gated. [Exact workflow contract](../../backend/PAYMENT_REVIEW.md).
 
 Status: proposed architecture baseline, 2026-11-11. The current task fixes the technology stack; unresolved business policy remains unresolved. This record does not amend the source BRD.

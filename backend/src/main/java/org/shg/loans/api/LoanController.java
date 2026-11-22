@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController @RequestMapping("/api/v1")
 public class LoanController {
     public record Register(@NotNull UUID branchId, @NotBlank @Size(max=80) String registrationReference,
-            @NotNull @Valid BankTerms terms, @NotBlank @Size(max=1000) String reason) { }
+            @NotNull @Valid BankTerms terms, @NotBlank @Size(max=1000) String reason,
+            org.shg.loans.domain.AllocationMode allocationMode) { }
     public record Revise(@NotNull @Valid BankTerms terms, @NotNull @Min(0) Long expectedVersion,
                          @NotBlank @Size(max=1000) String reason) { }
     private final LoanService loans;

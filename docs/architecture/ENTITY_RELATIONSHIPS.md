@@ -1,5 +1,19 @@
 # Entity relationships
 
+V9 adds the following retained loan approval relationships. Same-loan composite foreign keys bind all source snapshots; an SHG can retain multiple independently approved loans.
+
+```mermaid
+erDiagram
+    SHG_GROUPS ||--o{ SHG_LOANS : contains
+    SHG_LOANS ||--o{ LOAN_ALLOCATION_SETTINGS : versions
+    SHG_LOANS ||--o| LOAN_APPROVALS : receives
+    LOAN_TERM_VERSIONS ||--o{ LOAN_APPROVALS : pins
+    LOAN_SCHEDULE_VERSIONS ||--o{ LOAN_APPROVALS : pins
+    LOAN_ALLOCATION_SETTINGS ||--o| LOAN_APPROVALS : pins
+    USERS ||--o{ LOAN_APPROVALS : approves
+    USERS ||--o{ LOAN_ALLOCATION_SETTINGS : selects
+```
+
 ## Implemented non-posting review (V7)
 
 ```mermaid

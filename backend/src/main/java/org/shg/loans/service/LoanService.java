@@ -25,9 +25,13 @@ public class LoanService {
     private final LoanRepository loans;
     private final IdempotencyStore idempotency;
     private final AuditWriter audit;
+    private final org.shg.authorization.service.AdministrationGuard admin;
+    private final org.shg.loans.repository.LoanApprovalRepository approvals;
     public LoanService(DataAccessGuard access, GroupLoanDirectory groups, BankDirectory banks, LoanRepository loans,
-                       IdempotencyStore idempotency, AuditWriter audit) {
+                       IdempotencyStore idempotency, AuditWriter audit,
+                       org.shg.authorization.service.AdministrationGuard admin, org.shg.loans.repository.LoanApprovalRepository approvals) {
         this.access = access; this.groups = groups; this.banks = banks; this.loans = loans; this.idempotency = idempotency; this.audit = audit;
+        this.admin=admin; this.approvals=approvals;
     }
     public PageResponse<LoanResponse> list(UUID group, int page, int size) {
         var context = access.current(false); if (group != null) { groups.require(context, group, Permission.LOAN_VIEW); }
@@ -38,6 +42,7 @@ public class LoanService {
     public LoanResponse.TermResponse term(UUID id, UUID version) { return loans.term(access.current(false), id, version); }
     public Captured register(UUID group, String key, Register body) {
         var context = access.current(true); groups.require(context, group, Permission.LOAN_CREATE);
+        if(body.allocationMode()!=null) { admin.require("LOAN_APPROVE",false); }
         String operation = "REGISTER_LOAN:" + group;
         var replay = idempotency.replay(context.actor().userId(), operation, key, body, Captured.class);
         if (replay.isPresent()) { return replay.get(); }
@@ -46,6 +51,11 @@ public class LoanService {
         loans.create(context, loan, group, body.branchId(), body.registrationReference());
         loans.insertTerms(context, terms, loan, 1, body.terms(), body.reason());
         long version = loans.attachTerms(loan, terms);
+        if(body.allocationMode()!=null) {
+            var setting=approvals.insertSetting(context,loan,body.allocationMode(),body.reason());
+            audit.appendChange(context.actor().userId(),"LOAN_ALLOCATION_SELECTED","LOAN",loan,body.reason(),
+                    Map.of("settingId",setting.id(),"mode",body.allocationMode().name()));
+        }
         var result = new Captured(loan, terms, 1, version);
         audit.appendChange(context.actor().userId(), "LOAN_REGISTERED", "LOAN", loan, body.reason(),
                 Map.of("groupId", group, "branchId", body.branchId(), "termsVersionId", terms,

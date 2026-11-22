@@ -88,7 +88,7 @@ def main() -> None:
         if sql("SELECT count(*) FROM users") != "0":
             raise AssertionError("Normal migration/startup unexpectedly created a login account")
         compose("run", "--rm", "--no-deps", "bootstrap", "--spring.main.web-application-type=none", "--shg.bootstrap.enabled=true",
-                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,REPAYMENT_RECORD,REPAYMENT_VIEW")
+                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW")
         password = (directory / "bootstrap_password").read_text(encoding="ascii")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": password},
                 {"X-CSRF-TOKEN": csrf["token"], "Forwarded": "for=203.0.113.1;proto=http",
@@ -121,11 +121,25 @@ def main() -> None:
         group = create("/api/v1/groups", {"code": "SMOKE-G", "name": "Synthetic group", "villageId": village["id"], "reason": "Smoke test"})
         bank = create("/api/v1/banks", {"code": "SMOKE-B", "name": "Synthetic bank", "reason": "Smoke test"})
         branch = create("/api/v1/banks/" + bank["id"] + "/branches", {"code": "SMOKE-BR", "name": "Synthetic branch", "reason": "Smoke test"})
-        today = datetime.date.today().isoformat()
-        loan = create("/api/v1/groups/" + group["id"] + "/loans", {"branchId": branch["id"], "registrationReference": "SMOKE-LOAN", "reason": "Smoke test",
+        today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30))).date().isoformat()
+        loan = create("/api/v1/groups/" + group["id"] + "/loans", {"branchId": branch["id"], "registrationReference": "SMOKE-LOAN", "reason": "Smoke test", "allocationMode": "MANUAL",
                       "terms": {"effectiveFrom": today, "sanctionedAmount": "1000.00", "disbursedAmount": "0.00", "sanctionDate": today,
                                 "tenure": "Source bank term", "frequency": "Source bank frequency", "sourceReference": "Synthetic letter"}})
-        draft = create("/api/v1/loans/" + loan["loanId"] + "/repayment-drafts", {"facts": {"paymentDate": today, "amount": "0.30", "paymentMode": "SOURCE_MODE"}, "reason": "Synthetic intake"})
+        loan_path = "/api/v1/loans/" + loan["loanId"]
+        settings, _ = request(loan_path + "/allocation-settings")
+        if settings["totalElements"] != 1 or settings["items"][0]["mode"] != "MANUAL":
+            raise AssertionError("Admin allocation setting was not retained at registration")
+        schedule = create(loan_path + "/schedule-versions", {"termsVersionId": loan["versionId"], "effectiveFrom": today,
+                          "sourceReference": "Synthetic bank schedule", "expectedVersion": loan["loanVersion"],
+                          "installments": [{"installmentNumber": 1, "dueDate": today, "total": "1000.00"}], "reason": "Smoke test"})
+        activated = create(loan_path + "/approvals", {"termsVersionId": loan["versionId"], "scheduleVersionId": schedule["versionId"],
+                           "allocationSettingId": settings["items"][0]["id"], "expectedVersion": schedule["loanVersion"], "reason": "Synthetic Admin loan approval"})
+        if activated["status"] != "ACTIVE":
+            raise AssertionError("Admin loan approval did not activate the selected snapshots")
+        retained, _ = request(loan_path + "/approval")
+        if retained["id"] != activated["approvalId"]:
+            raise AssertionError("Loan approval audit source was not retained")
+        draft = create(loan_path + "/repayment-drafts", {"facts": {"paymentDate": today, "amount": "0.30", "paymentMode": "SOURCE_MODE"}, "reason": "Synthetic intake"})
 
         def chunk(kind, data):
             return struct.pack("!I", len(data)) + kind + data + struct.pack("!I", zlib.crc32(kind + data) & 0xffffffff)
@@ -158,8 +172,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "8":
-            raise AssertionError("Migration level differs from the reviewed V1-V8 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "9":
+            raise AssertionError("Migration level differs from the reviewed V1-V9 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -183,7 +197,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: migrations, restricted runtime, TLS/CSRF/sessions, private receipt upload/quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V9 migrations, Admin loan approval/allocation settings, restricted runtime, TLS/CSRF/sessions, private receipt upload/quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

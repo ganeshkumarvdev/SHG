@@ -1,5 +1,7 @@
 # Client workflow clarifications — 2026-11-21
 
+Update 2026-11-22: V9 now implements Admin allocation selection at registration, explicit configuration of existing drafts, retained settings history and Admin loan approval/activation for MANUAL loans. AUTOMATIC intent is retained but activation remains gated on confirmed rules. See [the implemented V9 contract](../../backend/LOAN_APPROVAL.md). The earlier V8-only implementation boundary below is historical; payment allocation, final payment approval and ledger remain pending.
+
 This addendum records direct client instructions after the original BRD. It distinguishes confirmed requirements from implemented features. It does not change the original BRD.
 
 ## Confirmed business requirements
