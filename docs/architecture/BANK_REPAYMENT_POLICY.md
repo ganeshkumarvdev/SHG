@@ -1,6 +1,6 @@
 # Bank repayment policy decisions — 2026-11-23
 
-Status: selected application policy. V10 implements [manual allocation preparation](../../backend/ALLOCATION_PLANS.md), V11 implements [independent Admin final decisions and posting](../../backend/PAYMENT_POSTING.md), and V12 implements [evidence-backed dual-Admin full reversals and net projections](../../backend/PAYMENT_REVERSALS.md). Bank reconciliation, partial reversal, unapplied-money disposition and automatic allocation remain pending. Projections do not claim bank-confirmed principal balances. No interest calculation or lender contract term is invented here.
+Status: selected application policy. V10 implements [manual allocation preparation](../../backend/ALLOCATION_PLANS.md), V11 [Admin final decisions/posting](../../backend/PAYMENT_POSTING.md), V12 [full reversals/net projections](../../backend/PAYMENT_REVERSALS.md), and V13 [normalized bank-payment matching](../../backend/BANK_RECONCILIATION.md). Full bank-balance certification/native adapters, partial reversal, unapplied-money disposition and automatic allocation remain pending. Projections do not claim bank-confirmed principal balances. No interest calculation or lender contract term is invented here.
 
 ## Authority and precedence
 

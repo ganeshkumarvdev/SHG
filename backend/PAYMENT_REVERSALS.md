@@ -1,5 +1,7 @@
 # Dual-Admin full payment reversals — V12
 
+V13 update: [normalized bank-payment matching](BANK_RECONCILIATION.md) now treats original payments and their compensating reversals as separate historical bank events. Matching/unlinking never edits or reposts the original or counter-ledger. Bank-native adapters, full balance certification and partial reversal remain pending.
+
 V12 adds retained reversal requests, private supporting documents, independent Admin decisions and exact compensating ledger/allocation records. It never edits the original approved payment, its facts, allocations or ledger. This is an internal monitoring/accounting correction, not a bank transfer or refund instruction.
 
 Java 17, Spring Boot 4 and JUnit 6 remain unchanged. No dependency was added and no V1–V11 migration was rewritten.

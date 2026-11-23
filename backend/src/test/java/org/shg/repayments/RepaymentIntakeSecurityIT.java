@@ -70,7 +70,8 @@ class RepaymentIntakeSecurityIT {
             bootstrap.initialize("repayment-admin",TEMP,Set.of(Permission.GEOGRAPHY_MANAGE,Permission.GROUP_CREATE,
                     Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
                     Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT,
-                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE,Permission.REPAYMENT_REVERSE));
+                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE,Permission.REPAYMENT_REVERSE,
+                    Permission.RECONCILIATION_MANAGE,Permission.RECONCILIATION_VIEW));
             var session=login("repayment-admin",TEMP);
             send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
         }
@@ -949,6 +950,211 @@ class RepaymentIntakeSecurityIT {
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_allocation_reversals WHERE reversal_id=?",counter));
         assertThrows(DataAccessException.class,()->jdbc.update("UPDATE payment_reversal_decisions SET reason='edited' WHERE request_id=?",request));
         reversalUpload(p,request,1,root,png(),key(),409);
+    }
+    private Actor reconciliationAdmin(Loan loan) throws Exception {
+        Actor admin=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.RECONCILIATION_VIEW)));organizationReconciliation(admin.id());return admin;
+    }
+    private void organizationReconciliation(UUID user) {
+        UUID role=UUID.randomUUID(),assignment=UUID.randomUUID();Timestamp from=Timestamp.from(Instant.now().minusSeconds(60));
+        jdbc.update("INSERT INTO roles(id,code,display_name) VALUES (?,?,'Bank matching Admin')",role,"R_"+key());
+        jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,'RECONCILIATION_MANAGE')",role);
+        jdbc.update("INSERT INTO user_roles(id,user_id,role_id,valid_from,granted_by) VALUES (?,?,?,?,?)",assignment,user,role,from,rootId);
+        jdbc.update("INSERT INTO user_organization_assignments(id,user_role_id,valid_from,granted_by) VALUES (?,?,?,?)",UUID.randomUUID(),assignment,from,rootId);
+    }
+    private String bankRow(String id,LocalDate booking,LocalDate value,String kind,String amount,String reference) { return id+","+booking+","+value+","+kind+","+amount+",INR,"+reference+"\n"; }
+    private String bankCsv(String... rows) { return org.shg.reconciliation.domain.BankStatementCsv.HEADER+"\n"+String.join("",rows); }
+    private String paymentCsv(String id) { return bankCsv(bankRow(id,today,today,"PAYMENT","0.30","SECRET-BANK-REFERENCE")); }
+    private String bankPath(Loan loan) { return "/api/v1/loans/"+loan.id(); }
+    private MvcResult bankImport(Loan loan,MockHttpSession actor,String data,int revision,String requestKey,boolean preview,LocalDate from,LocalDate to,boolean identity,int status) throws Exception {
+        return mvc.perform(multipart(bankPath(loan)+(preview?"/bank-statement-previews":"/bank-statements")).file(new MockMultipartFile("file","loan-payments.csv","text/csv",data.getBytes(StandardCharsets.UTF_8)))
+                .param("periodFrom",from.toString()).param("periodTo",to.toString()).param("expectedImportRevision",Integer.toString(revision))
+                .param("statementReference","PRIVATE-STATEMENT-REFERENCE").param("bankIdentityConfirmed",Boolean.toString(identity)).param("reason","Stage normalized bank payment facts")
+                .secure(true).session(actor).header("X-CSRF-TOKEN",csrf(actor)).header("Idempotency-Key",requestKey)).andExpect(status().is(status)).andReturn();
+    }
+    private MvcResult bankImport(Loan loan,String data,int revision,int status) throws Exception { return bankImport(loan,root,data,revision,key(),false,today,today,true,status); }
+    private UUID bankTransaction(Loan loan,String external) { return jdbc.queryForObject("SELECT id FROM bank_statement_transactions WHERE loan_id=? AND external_transaction_id=?",UUID.class,loan.id(),external); }
+    private Map<String,Object> bankMatchBody(UUID event,int revision) { return new HashMap<>(Map.of("eventId",event,"expectedMatchRevision",revision,"bankEvidenceConfirmed",true,"reason","Checked the independent bank transaction source")); }
+    private MvcResult bankMatch(Loan loan,UUID transaction,Actor actor,Map<String,Object> body,String requestKey,int status) throws Exception {
+        return send(post(bankPath(loan)+"/bank-transactions/"+transaction+"/matches").header("Idempotency-Key",requestKey),actor.session(),body,status);
+    }
+    private MvcResult bankUnlink(Loan loan,UUID transaction,UUID match,MockHttpSession actor,int revision,String requestKey,int status) throws Exception {
+        return send(post(bankPath(loan)+"/bank-transactions/"+transaction+"/matches/"+match+"/unlinks").header("Idempotency-Key",requestKey),actor,Map.of("expectedMatchRevision",revision,"reason","Withdraw an incorrect non-posting match"),status);
+    }
+    @Test void bankPreviewAndImportRetainSourceWithoutPostingMoneyOrCertifyingBalance() throws Exception {
+        var f=allocationFixture();String source=paymentCsv("BANK-1");
+        var preview=bankImport(f.loan(),root,source,0,key(),true,today,today,true,200);assertEquals(Boolean.TRUE,JsonPath.read(body(preview),"$.canImport"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM bank_statement_imports WHERE loan_id=?",Integer.class,f.loan().id()));
+        UUID id=UUID.fromString(field(bankImport(f.loan(),source,0,201),"$.importId"));
+        mvc.perform(get(bankPath(f.loan())+"/bank-statements/"+id).secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.schemaVersion").value("LOAN_PAYMENTS_CSV_V1"))
+                .andExpect(jsonPath("$.sourceBytes").doesNotExist());
+        assertArrayEquals(source.getBytes(StandardCharsets.UTF_8),jdbc.queryForObject("SELECT source_bytes FROM bank_statement_imports WHERE id=?",byte[].class,id));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_batches WHERE loan_id=?",Integer.class,f.loan().id()));
+        assertEquals(3,jdbc.queryForObject("SELECT version FROM repayment_drafts WHERE id=?",Integer.class,f.draft().id()));
+        mvc.perform(get(bankPath(f.loan())+"/reconciliation-summary?from="+today+"&to="+today).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unmatchedBankTransactions").value(1)).andExpect(jsonPath("$.internalEvents").value(0)).andExpect(jsonPath("$.bankBalanceCertified").value(false));
+        assertFalse(jdbc.queryForObject("SELECT safe_changes::text FROM audit_logs WHERE entity_id=? AND action='BANK_STATEMENT_IMPORTED'",String.class,f.loan().id()).contains("PRIVATE-STATEMENT"));
+    }
+    @Test void bankOverlapImportsReuseExactCanonicalFactsAndOriginalProvenance() throws Exception {
+        var p=postedFixture(false);UUID first=UUID.fromString(field(bankImport(p.source().loan(),paymentCsv("BANK-1"),0,201),"$.importId"));
+        String overlap=bankCsv(bankRow("BANK-1",today,today,"PAYMENT","0.30","SECRET-BANK-REFERENCE"),bankRow("BANK-2",today,today,"PAYMENT","0.50","OTHER"));
+        Actor admin=reconciliationAdmin(p.source().loan());
+        var second=bankImport(p.source().loan(),admin.session(),overlap,1,key(),false,today,today,true,201);
+        assertEquals(1,((Number)JsonPath.read(body(second),"$.duplicateTransactions")).intValue());assertEquals(1,((Number)JsonPath.read(body(second),"$.newTransactions")).intValue());
+        UUID transaction=bankTransaction(p.source().loan(),"BANK-1");assertEquals(first,jdbc.queryForObject("SELECT original_import_id FROM bank_statement_transactions WHERE id=?",UUID.class,transaction));
+        bankMatch(p.source().loan(),transaction,new Actor(rootId,root),bankMatchBody(p.batch(),0),key(),403);
+        bankMatch(p.source().loan(),transaction,admin,bankMatchBody(p.batch(),0),key(),201);
+        mvc.perform(get(bankPath(p.source().loan())+"/bank-statements/"+field(second,"$.importId")+"/rows?size=1").secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].rowNumber").value(1)).andExpect(jsonPath("$.items[0].transaction.id").value(transaction.toString()));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM bank_statement_transactions WHERE loan_id=?",Integer.class,p.source().loan().id()));
+    }
+    @Test void duplicateBankFileAndChangedTransactionIdentityNeverOverwriteFacts() throws Exception {
+        var f=allocationFixture();String source=paymentCsv("BANK-1"),requestKey=key();
+        var first=bankImport(f.loan(),root,source,0,requestKey,false,today,today,true,201);
+        assertEquals(body(first),body(bankImport(f.loan(),root,source,0,requestKey,false,today,today,true,201)));
+        bankImport(f.loan(),source,1,409);
+        var preview=bankImport(f.loan(),root,source.replace("0.30","0.31"),1,key(),true,today,today,true,200);
+        assertEquals(Boolean.FALSE,JsonPath.read(body(preview),"$.canImport"));assertEquals("BANK_TRANSACTION_ID_CONFLICT",field(preview,"$.conflicts[0].code"));
+        bankImport(f.loan(),source.replace("0.30","0.31"),1,409);
+        bankImport(f.loan(),root,source.replace("0.30","0.31"),0,requestKey,false,today,today,true,409);
+        assertEquals("0.30",jdbc.queryForObject("SELECT amount::text FROM bank_statement_transactions WHERE loan_id=?",String.class,f.loan().id()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM bank_statement_imports WHERE loan_id=?",Integer.class,f.loan().id()));
+    }
+    @Test void bankCandidatesAreHintsAndIndependentMatchChangesNoFinancialRows() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,paymentCsv("BANK-1"),0,201);UUID transaction=bankTransaction(loan,"BANK-1");Actor admin=reconciliationAdmin(loan);
+        mvc.perform(get(bankPath(loan)+"/bank-transactions/"+transaction+"/candidates").secure(true).session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].referenceMatches").value(true)).andExpect(jsonPath("$.items[0].valueDateMatches").value(true));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM bank_reconciliation_matches WHERE loan_id=?",Integer.class,loan.id()));
+        bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),0),key(),201);
+        mvc.perform(get(bankPath(loan)+"/reconciliation-summary?from="+today+"&to="+today).secure(true).session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAYMENTS_MATCHED_ONLY")).andExpect(jsonPath("$.unmatchedBankTransactions").value(0)).andExpect(jsonPath("$.unmatchedInternalEvents").value(0))
+                .andExpect(jsonPath("$.periodMovementDifference").value("0.00")).andExpect(jsonPath("$.bankBalanceCertified").value(false));
+        mvc.perform(get(bankPath(loan)+"/financial-summary").secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.bankReconciled").value(false))
+                .andExpect(jsonPath("$.appliedTotal").value("0.10")).andExpect(jsonPath("$.unappliedTotal").value("0.20"));
+        assertEquals(4,jdbc.queryForObject("SELECT version FROM repayment_drafts WHERE id=?",Integer.class,p.source().draft().id()));
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries WHERE batch_id=?",Integer.class,p.batch()));
+    }
+    @Test void bankMatchingRequiresOrganizationManagementAndDoesNotBorrowOtherGroupsView() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,paymentCsv("BANK-1"),0,201);UUID transaction=bankTransaction(loan,"BANK-1");
+        Actor groupOnly=actor(new Grant(loan.group(),Set.of(Permission.RECONCILIATION_MANAGE,Permission.RECONCILIATION_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        bankImport(loan,groupOnly.session(),paymentCsv("NEW"),1,key(),false,today,today,true,403);bankMatch(loan,transaction,groupOnly,bankMatchBody(p.batch(),0),key(),403);
+        Loan other=loan();Actor mixed=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)),new Grant(other.group(),Set.of(Permission.RECONCILIATION_VIEW)));organizationReconciliation(mixed.id());
+        read(bankPath(loan)+"/bank-transactions",mixed.session(),404);read(bankPath(loan)+"/bank-statements",mixed.session(),404);
+        Actor foreign=reconciliationAdmin(other);read(bankPath(loan)+"/reconciliation-summary?from="+today+"&to="+today,foreign.session(),404);
+        bankMatch(loan,transaction,foreign,bankMatchBody(p.batch(),0),key(),404);
+        read(bankPath(other)+"/bank-transactions/"+transaction+"/candidates",root,404);
+    }
+    @Test void bankMatchingNeverAdjustsAnAmountOrIgnoresConfirmation() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,paymentCsv("BANK-1").replace("0.30","0.31"),0,201);UUID transaction=bankTransaction(loan,"BANK-1");Actor admin=reconciliationAdmin(loan);
+        var command=bankMatchBody(p.batch(),0);command.put("bankEvidenceConfirmed",false);bankMatch(loan,transaction,admin,command,key(),409);
+        command.put("bankEvidenceConfirmed",true);bankMatch(loan,transaction,admin,command,key(),409);
+        bankMatch(loan,transaction,admin,bankMatchBody(UUID.randomUUID(),0),key(),404);
+        mvc.perform(get(bankPath(loan)+"/bank-transactions/"+transaction+"/candidates").secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM bank_reconciliation_matches WHERE loan_id=?",Integer.class,loan.id()));
+    }
+    @Test void bankMatchCanBeUnlinkedAndRelinkedWithoutErasingHistory() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,paymentCsv("BANK-1"),0,201);UUID transaction=bankTransaction(loan,"BANK-1");Actor admin=reconciliationAdmin(loan);
+        UUID match=UUID.fromString(field(bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),0),key(),201),"$.matchId"));
+        bankUnlink(loan,transaction,match,root,2,key(),409);String unlinkKey=key();var unlink=bankUnlink(loan,transaction,match,root,1,unlinkKey,201);
+        assertEquals(body(unlink),body(bankUnlink(loan,transaction,match,root,1,unlinkKey,201)));bankUnlink(loan,transaction,match,root,1,key(),409);
+        bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),0),key(),409);bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),1),key(),201);
+        mvc.perform(get(bankPath(loan)+"/bank-transactions/"+transaction+"/matches?size=1&page=1").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].status").value("UNMATCHED"));
+    }
+    @Test void oneLedgerEventCannotCoverTwoDistinctBankTransactions() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,bankCsv(bankRow("BANK-1",today,today,"PAYMENT","0.30","SECRET-BANK-REFERENCE"),bankRow("BANK-2",today,today,"PAYMENT","0.30","SECRET-BANK-REFERENCE")),0,201);
+        UUID first=bankTransaction(loan,"BANK-1"),second=bankTransaction(loan,"BANK-2");Actor admin=reconciliationAdmin(loan);
+        bankMatch(loan,first,admin,bankMatchBody(p.batch(),0),key(),201);bankMatch(loan,second,admin,bankMatchBody(p.batch(),0),key(),409);
+        mvc.perform(get(bankPath(loan)+"/bank-transactions/"+second+"/candidates").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].alreadyMatchedTransactionId").value(first.toString()));
+        mvc.perform(get(bankPath(loan)+"/reconciliation-summary?from="+today+"&to="+today).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unmatchedBankTransactions").value(1)).andExpect(jsonPath("$.periodMovementDifference").value("0.30"));
+    }
+    @Test void concurrentBankMatchesCannotReuseOnePostedEvent() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,bankCsv(bankRow("BANK-1",today,today,"PAYMENT","0.30","REF"),bankRow("BANK-2",today,today,"PAYMENT","0.30","REF")),0,201);
+        UUID first=bankTransaction(loan,"BANK-1"),second=bankTransaction(loan,"BANK-2");Actor a=reconciliationAdmin(loan),b=reconciliationAdmin(loan);
+        String tokenA=csrf(a.session()),tokenB=csrf(b.session()),payload=json.writeValueAsString(bankMatchBody(p.batch(),0));var pool=Executors.newFixedThreadPool(2);
+        try {
+            var one=pool.submit(()->rawBankMatch(loan,first,a.session(),tokenA,payload));var two=pool.submit(()->rawBankMatch(loan,second,b.session(),tokenB,payload));
+            assertEquals(Set.of(201,409),Set.of(one.get(),two.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM active_bank_reconciliation_matches WHERE loan_id=?",Integer.class,loan.id()));
+    }
+    private int rawBankMatch(Loan loan,UUID transaction,MockHttpSession actor,String token,String payload) throws Exception {
+        return mvc.perform(post(bankPath(loan)+"/bank-transactions/"+transaction+"/matches").secure(true).session(actor).header("X-CSRF-TOKEN",token)
+                .header("Idempotency-Key",key()).contentType("application/json").content(payload)).andReturn().getResponse().getStatus();
+    }
+    @Test void bankStatementCanMatchBothAnOriginalPaymentAndItsFullReversal() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();
+        bankImport(loan,bankCsv(bankRow("BANK-P",today,today,"PAYMENT","0.30","SECRET-BANK-REFERENCE"),bankRow("BANK-R",today,today,"PAYMENT_REVERSAL","0.30","PRIVATE-BANK-REVERSAL-REFERENCE")),0,201);
+        Actor admin=reconciliationAdmin(loan);bankMatch(loan,bankTransaction(loan,"BANK-P"),admin,bankMatchBody(p.batch(),0),key(),201);
+        UUID request=requestReversal(p),proof=cleanReversal(p,request,1);UUID counter=UUID.fromString(field(decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),201),"$.reversalBatchId"));
+        UUID bankReverse=bankTransaction(loan,"BANK-R");bankMatch(loan,bankReverse,admin,bankMatchBody(p.batch(),0),key(),404);
+        bankMatch(loan,bankReverse,admin,bankMatchBody(counter,0),key(),201);
+        mvc.perform(get(bankPath(loan)+"/reconciliation-summary?from="+today+"&to="+today).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.bankTransactions").value(2)).andExpect(jsonPath("$.internalEvents").value(2)).andExpect(jsonPath("$.bankNetMovement").value("0.00"))
+                .andExpect(jsonPath("$.internalNetMovement").value("0.00")).andExpect(jsonPath("$.status").value("PAYMENTS_MATCHED_ONLY")).andExpect(jsonPath("$.bankBalanceCertified").value(false));
+    }
+    @Test void bankBookingAndInternalDatesProduceExplicitTimingDifferences() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();LocalDate yesterday=today.minusDays(1);
+        bankImport(loan,root,bankCsv(bankRow("BANK-1",yesterday,today,"PAYMENT","0.30","SECRET-BANK-REFERENCE")),0,key(),false,yesterday,today,true,201);
+        bankMatch(loan,bankTransaction(loan,"BANK-1"),reconciliationAdmin(loan),bankMatchBody(p.batch(),0),key(),201);
+        mvc.perform(get(bankPath(loan)+"/reconciliation-summary?from="+yesterday+"&to="+yesterday).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.timingDifferences").value(1)).andExpect(jsonPath("$.status").value("PAYMENTS_MATCHED_WITH_TIMING_DIFFERENCES"))
+                .andExpect(jsonPath("$.periodMovementDifference").value("0.30"));
+    }
+    @Test void bankImportAndMatchReplayRecheckCurrentAuthority() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();Actor importer=reconciliationAdmin(loan);String requestKey=key();
+        var first=bankImport(loan,importer.session(),paymentCsv("BANK-1"),0,requestKey,false,today,today,true,201);
+        assertEquals(body(first),body(bankImport(loan,importer.session(),paymentCsv("BANK-1"),0,requestKey,false,today,today,true,201)));
+        jdbc.update("UPDATE user_organization_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",importer.id());
+        bankImport(loan,importer.session(),paymentCsv("BANK-1"),0,requestKey,false,today,today,true,403);
+        UUID transaction=bankTransaction(loan,"BANK-1");Actor matcher=reconciliationAdmin(loan);String matchKey=key();var command=bankMatchBody(p.batch(),0);
+        var match=bankMatch(loan,transaction,matcher,command,matchKey,201);assertEquals(body(match),body(bankMatch(loan,transaction,matcher,command,matchKey,201)));
+        jdbc.update("UPDATE user_organization_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",matcher.id());
+        bankMatch(loan,transaction,matcher,command,matchKey,403);
+    }
+    @Test void bankImportAuditFailureRollsBackRawSourceAndAllOccurrences() throws Exception {
+        var f=allocationFixture();String requestKey=key();rejectAudit("BANK_STATEMENT_IMPORTED");
+        try { bankImport(f.loan(),root,paymentCsv("BANK-1"),0,requestKey,false,today,today,true,500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM bank_statement_imports WHERE loan_id=?",Integer.class,f.loan().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM bank_statement_transactions WHERE loan_id=?",Integer.class,f.loan().id()));
+        bankImport(f.loan(),root,paymentCsv("BANK-1"),0,requestKey,false,today,today,true,201);
+    }
+    @Test void bankMatchAndUnlinkAuditFailureRollBackTheirEffectiveState() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();bankImport(loan,paymentCsv("BANK-1"),0,201);UUID transaction=bankTransaction(loan,"BANK-1");Actor admin=reconciliationAdmin(loan);String requestKey=key();
+        rejectAudit("BANK_TRANSACTION_MATCHED");try { bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),0),requestKey,500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM bank_reconciliation_matches WHERE loan_id=?",Integer.class,loan.id()));
+        UUID match=UUID.fromString(field(bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),0),requestKey,201),"$.matchId"));
+        rejectAudit("BANK_MATCH_UNLINKED");try { bankUnlink(loan,transaction,match,root,1,key(),500); } finally { restoreAudit(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM active_bank_reconciliation_matches WHERE transaction_id=?",Integer.class,transaction));
+    }
+    @Test void bankImportRejectsWrongPeriodMissingIdentityAndUnapprovedLoan() throws Exception {
+        var f=allocationFixture();String source=paymentCsv("BANK-1");bankImport(f.loan(),root,source,0,key(),false,today,today,false,409);
+        bankImport(f.loan(),root,source,0,key(),false,today.minusDays(1),today.minusDays(1),true,400);
+        bankImport(f.loan(),root,source,0,key(),false,today,today.plusDays(1),true,400);
+        bankImport(loan(),root,source,0,key(),false,today,today,true,409);
+        bankImport(f.loan(),source.replace("PAYMENT","DEBIT"),0,400);
+    }
+    @Test void bankFactsAndMatchHistoryAreImmutableAndIncompleteSourceCannotCommit() throws Exception {
+        var p=postedFixture(false);Loan loan=p.source().loan();UUID source=UUID.fromString(field(bankImport(loan,paymentCsv("BANK-1"),0,201),"$.importId"));UUID transaction=bankTransaction(loan,"BANK-1");Actor admin=reconciliationAdmin(loan);
+        UUID match=UUID.fromString(field(bankMatch(loan,transaction,admin,bankMatchBody(p.batch(),0),key(),201),"$.matchId"));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE bank_statement_imports SET reason='changed' WHERE id=?",source));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM bank_statement_transactions WHERE id=?",transaction));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE bank_reconciliation_matches SET reason='changed' WHERE id=?",match));
+        assertEquals(Boolean.TRUE,jdbc.queryForObject("SELECT source_hash=encode(sha256(source_bytes),'hex') FROM bank_statement_imports WHERE id=?",Boolean.class,source));
+        byte[] raw=paymentCsv("BANK-2").getBytes(StandardCharsets.UTF_8);
+        assertThrows(DataAccessException.class,()->jdbc.update("""
+                INSERT INTO bank_statement_imports(id,loan_id,loan_approval_id,revision,period_from,period_to,business_date,original_name,source_bytes,source_hash,
+                  statement_reference,bank_identity_confirmed,row_count,imported_by,imported_at,reason)
+                SELECT ?,loan_id,loan_approval_id,revision+1,period_from,period_to,business_date,original_name,?,encode(sha256(?),'hex'),
+                  statement_reference,true,1,imported_by,CURRENT_TIMESTAMP,'Missing source occurrences' FROM bank_statement_imports WHERE id=?
+                """,UUID.randomUUID(),raw,raw,source));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM bank_statement_imports WHERE loan_id=?",Integer.class,loan.id()));
+        bankUnlink(loan,transaction,match,root,1,key(),201);
+        assertThrows(DataAccessException.class,()->jdbc.update("""
+                INSERT INTO bank_reconciliation_matches(id,transaction_id,loan_id,kind,amount,currency,payment_batch_id,revision,bank_evidence_confirmed,matched_by,matched_at,reason)
+                SELECT ?,id,loan_id,kind,amount,currency,?,2,true,?,CURRENT_TIMESTAMP,'Attempt importer self-match' FROM bank_statement_transactions WHERE id=?
+                """,UUID.randomUUID(),p.batch(),rootId,transaction));
     }
     private Actor reviewer(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY))); }
     private UUID clean(Draft draft) throws Exception {

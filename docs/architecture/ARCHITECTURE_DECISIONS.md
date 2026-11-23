@@ -1,5 +1,9 @@
 # Architecture decisions and client validation register
 
+## V13 — Normalized bank-payment staging and independent matching (2026-11-23)
+
+Implement [payment-only reconciliation](../../backend/BANK_RECONCILIATION.md) through a versioned UTF-8 CSV contract instead of guessing native bank debit/credit semantics. Retain source bytes/hash, immutable canonical identities and overlap occurrences. Reject conflicting facts; require an independent authorized matcher, exact same-loan/kind/amount/currency and one active event association. Preserve unlinks/relinks and historical original/reversal cash-flow events. Do not adjust ledger balances or infer bank principal/closure from matched payments. Full bank-balance review requires actual bank balances/documents and future signoff; this increment reports payment coverage/timing only.
+
 ## V12 — Evidence-backed dual-Admin full reversal (2026-11-23)
 
 Implement [exact compensating reversal](../../backend/PAYMENT_REVERSALS.md), preserving the original approved event and exposing effective REVERSED state. Separate reversal capability from approval, require both at organization scope, require different requester/decider and clean supporting documents. Reuse private blob/scanner behavior through an attachment contract; scan outside transactions and reauthorize afterward. Full original receipt/allocations only; no arbitrary partial amounts. Net projections and future posting caps exclude compensated allocations. Block settled/closed loans until a reopening design exists. Actual bank import/matching remains the next increment and needs a concrete lender format or agreed schema.

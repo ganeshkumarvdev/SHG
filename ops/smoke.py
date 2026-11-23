@@ -88,7 +88,7 @@ def main() -> None:
         if sql("SELECT count(*) FROM users") != "0":
             raise AssertionError("Normal migration/startup unexpectedly created a login account")
         compose("run", "--rm", "--no-deps", "bootstrap", "--spring.main.web-application-type=none", "--shg.bootstrap.enabled=true",
-                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW")
+                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW")
         password = (directory / "bootstrap_password").read_text(encoding="ascii")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": password},
                 {"X-CSRF-TOKEN": csrf["token"], "Forwarded": "for=203.0.113.1;proto=http",
@@ -161,6 +161,31 @@ def main() -> None:
                                     {"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16)}, expected=403)
         if reverse_denied.get("code") != "ACCESS_DENIED":
             raise AssertionError("Reversal request did not enforce explicit organization authority")
+        csv_header = "transaction_id,booking_date,value_date,kind,amount,currency,reference"
+        template, _ = request(loan_path + "/bank-statement-template")
+        if template.decode("utf-8").strip() != csv_header:
+            raise AssertionError("Normalized loan-payment template changed unexpectedly")
+        bank_csv = (csv_header + f"\r\nSMOKE-BANK-1,{today},{today},PAYMENT,0.30,INR,SYNTHETIC-BANK-REF\r\n").encode()
+        csv_boundary = "shg-bank-" + secrets.token_hex(12)
+        csv_fields = {"periodFrom": today, "periodTo": today, "expectedImportRevision": "0", "statementReference": "Synthetic bank source",
+                      "bankIdentityConfirmed": "true", "reason": "Smoke normalized CSV import"}
+        csv_form = b"".join((f"--{csv_boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").encode() for name, value in csv_fields.items())
+        csv_form += (f"--{csv_boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"loan-payments.csv\"\r\nContent-Type: text/csv\r\n\r\n").encode() + bank_csv + f"\r\n--{csv_boundary}--\r\n".encode()
+        imported, _ = request(loan_path + "/bank-statements", "POST", headers={"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16),
+                             "Content-Type": "multipart/form-data; boundary=" + csv_boundary}, raw=csv_form, expected=201)
+        if imported["rows"] != 1 or imported["newTransactions"] != 1:
+            raise AssertionError("Bank import did not retain its single canonical transaction")
+        bank_rows, _ = request(loan_path + "/bank-statements/" + imported["importId"] + "/rows")
+        bank_transaction = bank_rows["items"][0]["transaction"]["id"]
+        candidates, _ = request(loan_path + "/bank-transactions/" + bank_transaction + "/candidates")
+        if candidates["totalElements"] != 0:
+            raise AssertionError("Import created or matched an unposted financial event")
+        reconciliation, _ = request(loan_path + f"/reconciliation-summary?from={today}&to={today}")
+        if reconciliation["unmatchedBankTransactions"] != 1 or reconciliation["internalEvents"] != 0 or reconciliation["bankBalanceCertified"]:
+            raise AssertionError("Bank import incorrectly certified a balance or changed the ledger")
+        for view in ("active_bank_reconciliation_matches", "reconciliation_ledger_events"):
+            if sql("SELECT has_table_privilege('shg_app','public." + view + "','SELECT') AND NOT has_table_privilege('shg_app','public." + view + "','INSERT') AND NOT has_table_privilege('shg_app','public." + view + "','UPDATE') AND NOT has_table_privilege('shg_app','public." + view + "','DELETE')") != "t":
+                raise AssertionError("Reconciliation projections must be SELECT-only")
         draft = create(loan_path + "/repayment-drafts", {"facts": {"paymentDate": today, "amount": "0.30", "paymentMode": "SOURCE_MODE"}, "reason": "Synthetic intake"})
 
         def chunk(kind, data):
@@ -194,8 +219,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "12":
-            raise AssertionError("Migration level differs from the reviewed V1-V12 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "13":
+            raise AssertionError("Migration level differs from the reviewed V1-V13 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -219,7 +244,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V12 migrations, Admin loan approval/allocation settings, restricted runtime, TLS/CSRF/sessions, private receipt upload/quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V13 migrations, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

@@ -1,5 +1,7 @@
 # System architecture
 
+Latest V13 adds a reconciliation module for strict normalized loan-payment CSV staging, independent matching and unmatched/timing read projections. It consumes published approved-loan and ledger event contracts, retains source provenance and has no financial posting dependency. Original payments and their compensating reversals remain distinct historical events. [V13 API, security and certification limits](../../backend/BANK_RECONCILIATION.md).
+
 Latest V12 implements evidence-backed dual-Admin full reversals. The reversals module orchestrates private supporting documents and independent decisions; ledger records exact immutable compensation and net projections/availability. Original source status and financial records remain retained; API effective status may be REVERSED. [Current workflow and remaining reconciliation boundaries](../../backend/PAYMENT_REVERSALS.md).
 
 Latest V11: `approval` orchestrates independent Admin final decisions through published source/allocation/loan/proof/posting contracts. `ledger` owns official allocations, balanced receipt-control batches/entries and scoped schedule-unpaid projections. Database deferred constraints bind posting to APPROVED source status. No cross-module repositories are imported. [Current behavior, APIs and remaining financial work](../../backend/PAYMENT_POSTING.md).

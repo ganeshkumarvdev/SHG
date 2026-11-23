@@ -1,5 +1,7 @@
 # Local HTTPS runtime and CI
 
+V13 update: smoke uses explicit reconciliation capabilities to fetch the template, import a synthetic normalized loan-payment CSV, read source-record provenance and unmatched/candidate projections, verify no money was created or bank balance certified, and check SELECT-only grants on both new reconciliation views. Existing financial/security/quarantine/readiness checks remain. [V13 format and boundaries](../backend/BANK_RECONCILIATION.md).
+
 The runtime-grant job now explicitly grants **SELECT only** on `effective_repayment_allocations`, because PostgreSQL's `pg_tables` table-grant query does not enumerate views. Smoke asserts SELECT is present and INSERT/UPDATE/DELETE are absent on this reviewed projection. Matching migration and runtime grants must complete before starting the V12 image; no schema CREATE, TRUNCATE or migration-history access is added.
 
 V12 update: smoke expects V1–V12 and checks zero reversed/net receipts plus the missing-authority reversal-request gate. Existing final approval, loan approval, session/TLS/quarantine and DB readiness checks remain. Positive evidence-backed reversal is covered by PostgreSQL integration tests using the scanner protocol fixture; no real-engine positive reversal is claimed by this smoke. [V12 contract](../backend/PAYMENT_REVERSALS.md).

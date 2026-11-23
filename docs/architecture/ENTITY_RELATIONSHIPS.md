@@ -1,5 +1,19 @@
 # Entity relationships
 
+V13 preserves every imported occurrence while sharing immutable canonical bank facts. Match history may have multiple revisions, but locked guards allow only one active match per bank transaction and posted event; unlink events withdraw associations without deleting them.
+
+```mermaid
+erDiagram
+    SHG_LOANS ||--o{ BANK_STATEMENT_IMPORTS : receives
+    BANK_STATEMENT_IMPORTS ||--|{ BANK_STATEMENT_IMPORT_ROWS : retains
+    BANK_STATEMENT_TRANSACTIONS ||--|{ BANK_STATEMENT_IMPORT_ROWS : appears_in
+    BANK_STATEMENT_IMPORTS ||--o{ BANK_STATEMENT_TRANSACTIONS : originates
+    BANK_STATEMENT_TRANSACTIONS ||--o{ BANK_RECONCILIATION_MATCHES : matches
+    BANK_RECONCILIATION_MATCHES ||--o| BANK_RECONCILIATION_UNLINKS : withdraws
+    FINANCIAL_LEDGER_BATCHES o|--o{ BANK_RECONCILIATION_MATCHES : payment_target
+    FINANCIAL_LEDGER_REVERSALS o|--o{ BANK_RECONCILIATION_MATCHES : reversal_target
+```
+
 V12 retains supporting evidence and independent decisions for full compensating reversal. Original rows remain unchanged; exact original entry/allocation links are unique and restored availability is projected from net allocations.
 
 ```mermaid
