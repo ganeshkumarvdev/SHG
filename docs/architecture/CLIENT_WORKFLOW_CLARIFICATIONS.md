@@ -1,5 +1,7 @@
 # Client workflow clarifications — 2026-11-21
 
+V11 update (2026-11-23): [Admin-only final decisions and atomic posting](../../backend/PAYMENT_POSTING.md) are now implemented. An independent organization-authorized Admin approves the exact current bank-confirmed manual plan; official allocations, balanced receipt-control ledger, APPROVED status and audit commit together. Final return/correction and rejection remain non-posting. Unapplied amounts do not clear dues. Reversals, reconciliation, cross-claim duplicate tooling and unapplied disposition remain pending. Earlier implementation-boundary notes are historical where superseded.
+
 Update 2026-11-23: [V10 manual allocation previews and immutable plans](../../backend/ALLOCATION_PLANS.md) are implemented for current VERIFIED payments on active approved MANUAL loans. Plans remain non-posting, preserve exact source/proof pins and have no balance effect. Admin-only final payment approval and official ledger remain pending.
 
 Update 2026-11-22: V9 now implements Admin allocation selection at registration, explicit configuration of existing drafts, retained settings history and Admin loan approval/activation for MANUAL loans. AUTOMATIC intent is retained but activation remains gated on confirmed rules. See [the implemented V9 contract](../../backend/LOAN_APPROVAL.md). The earlier V8-only implementation boundary below is historical; payment allocation, final payment approval and ledger remain pending.

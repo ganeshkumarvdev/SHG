@@ -1,5 +1,7 @@
 # Repayment submission and independent verification
 
+V11 update: verified claims may now receive [independent Admin final decisions and atomic posting](PAYMENT_POSTING.md). The verifier cannot be the final approver. Admin may approve, return/correct or reject; APPROVED is terminal and posted with exact plan allocations and balanced receipt-control entries. Verification alone remains non-posting; its original decision is never overwritten.
+
 V8 extends corrections: explicitly scoped `REPAYMENT_MANAGE` plus `REPAYMENT_VIEW` permits Admin/Leader managers to revise another author's DRAFT or RETURNED_FOR_CORRECTION facts. Ownership, previous facts and editor provenance remain retained. Submission/upload still belongs to the original author. Every facts contributor is excluded from verification, including a manager who edited facts later submitted by the original author. Service and database enforce this. See [client allocation and loan approval requirements](../docs/architecture/CLIENT_WORKFLOW_CLARIFICATIONS.md) for confirmed requirements and features still planned.
 
 Continuation was approved on 2026-11-21. This increment implements the next **non-posting** stage after intake and mandatory receipt upload. It enforces independent review: the same user ID cannot submit and then verify, return or reject that payment, including an administrator holding every permission. This is the secure implementation baseline; no self-review exception is inferred from approval to continue development.

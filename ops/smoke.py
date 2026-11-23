@@ -139,6 +139,18 @@ def main() -> None:
         retained, _ = request(loan_path + "/approval")
         if retained["id"] != activated["approvalId"]:
             raise AssertionError("Loan approval audit source was not retained")
+        finance, _ = request(loan_path + "/financial-summary")
+        if finance["scheduledUnpaidTotal"] != "1000.00" or finance["appliedTotal"] != "0.00" or finance["bankReconciled"]:
+            raise AssertionError("Unpaid schedule projection invented a posted or reconciled payment")
+        due, _ = request(loan_path + "/financial-installments")
+        if due["items"][0]["state"] != "DUE" or due["items"][0]["unpaidAmount"] != "1000.00":
+            raise AssertionError("Scheduled installment did not remain due before final payment approval")
+        denied, _ = request("/api/v1/repayment-submissions/00000000-0000-0000-0000-000000000000/approval-decisions", "POST",
+                            {"verdict": "APPROVED", "expectedDraftVersion": 3, "expectedPlanRevision": 0,
+                             "bankAllocationConfirmed": False, "advanceApproved": False, "reason": "Synthetic missing authority check"},
+                            {"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16)}, expected=403)
+        if denied.get("code") != "ACCESS_DENIED":
+            raise AssertionError("Final approval did not enforce organization-level payment approval authority")
         draft = create(loan_path + "/repayment-drafts", {"facts": {"paymentDate": today, "amount": "0.30", "paymentMode": "SOURCE_MODE"}, "reason": "Synthetic intake"})
 
         def chunk(kind, data):
@@ -172,8 +184,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "10":
-            raise AssertionError("Migration level differs from the reviewed V1-V10 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "11":
+            raise AssertionError("Migration level differs from the reviewed V1-V11 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -197,7 +209,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V10 migrations, Admin loan approval/allocation settings, restricted runtime, TLS/CSRF/sessions, private receipt upload/quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V11 migrations, Admin loan approval/allocation settings, restricted runtime, TLS/CSRF/sessions, private receipt upload/quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

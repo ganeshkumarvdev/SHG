@@ -1,5 +1,7 @@
 # System architecture
 
+Latest V11: `approval` orchestrates independent Admin final decisions through published source/allocation/loan/proof/posting contracts. `ledger` owns official allocations, balanced receipt-control batches/entries and scoped schedule-unpaid projections. Database deferred constraints bind posting to APPROVED source status. No cross-module repositories are imported. [Current behavior, APIs and remaining financial work](../../backend/PAYMENT_POSTING.md).
+
 V10 adds the allocations module for non-posting manual plan preview/preparation/history. It consumes published submissions, loan-approval, schedule and receipt-proof contracts; it does not import their repositories. Exact verified facts and approved manual bank snapshots are retained with audit/idempotency/scope and database consistency controls. [Current V10 behavior and financial gates](../../backend/ALLOCATION_PLANS.md).
 
 Latest V9 slice: the loans module now owns immutable allocation-setting versions and Admin-side loan approval. Organization-level `LOAN_APPROVE` governs selection/approval, scoped visibility governs reads, and database constraints bind activation to an exact retained approval. Multiple independently approved loans per SHG are supported. MANUAL settings can activate; AUTOMATIC intent is retained but gated on confirmed calculations. Payment approval, allocations, balances and ledger remain pending. [V9 implementation contract](../../backend/LOAN_APPROVAL.md).

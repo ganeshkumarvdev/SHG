@@ -1,6 +1,6 @@
 # Bank repayment policy decisions — 2026-11-23
 
-Status: application policy selected under the client's instruction to choose suitable banking/microfinance practices. V10 now implements [non-posting manual allocation previews and retained plans](../../backend/ALLOCATION_PLANS.md). Final payment approval, official allocations/ledger posting, derived balances, reconciliation and reversals below remain specifications for later increments. Automatic allocation activation remains gated. No interest calculation or lender contract term is invented here.
+Status: selected application policy. V10 implements [manual allocation preparation](../../backend/ALLOCATION_PLANS.md), and V11 implements [independent Admin final decisions, official allocations, balanced receipt-control posting and schedule-unpaid projections](../../backend/PAYMENT_POSTING.md). Bank reconciliation, reversals, unapplied-money disposition and automatic allocation remain pending. Projections do not claim bank-confirmed principal balances. No interest calculation or lender contract term is invented here.
 
 ## Authority and precedence
 

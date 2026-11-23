@@ -55,6 +55,7 @@ public class AllocationRepository {
                 WHERE p.plan_id=:id ORDER BY e.due_date,e.installment_number
                 """,params,(rs,n)->new Proposed(rs.getObject("id",UUID.class),rs.getInt("installment_number"),rs.getObject("due_date",LocalDate.class),
                 new MoneyAmount(rs.getBigDecimal("total")),new MoneyAmount(rs.getBigDecimal("amount")),rs.getObject("due_date",LocalDate.class).isAfter(rs.getObject("payment_date",LocalDate.class))));
-        return new Detail(plan,List.copyOf(lines),"ORIGINAL_SCHEDULE_TOTALS_ONLY","NONE");
+        boolean posted=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_approvals WHERE plan_id=:id AND verdict='APPROVED')",params,Boolean.class));
+        return new Detail(plan,List.copyOf(lines),"ORIGINAL_SCHEDULE_TOTALS_ONLY",posted?"POSTED":"NONE");
     }
 }

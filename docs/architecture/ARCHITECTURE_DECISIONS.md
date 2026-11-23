@@ -1,5 +1,9 @@
 # Architecture decisions and client validation register
 
+## V11 — Independent Admin final review and receipt-control posting (2026-11-23)
+
+Implement [final decisions and posting](../../backend/PAYMENT_POSTING.md) with organization-only approval authority and scoped data visibility, excluding all facts/allocation contributors and current verifier. Exact source plan, official allocations, a balanced internal receipt/application/unapplied ledger, APPROVED status, audit and idempotency must commit together. Do not invent lender GL accounts or interest/principal splits. Schedule-minus-posted-allocation projections explicitly remain unreconciled and are not outstanding principal. Negative decisions enable audited correction/rejection without posting. No approved rows are mutable; reversals, reconciliation, unapplied disposition and cross-claim duplicate tooling are later increments.
+
 ## V10 — Non-posting manual allocation preparation (2026-11-23)
 
 Implement [immutable plans and previews](../../backend/ALLOCATION_PLANS.md) before financial posting. Scope is explicit REPAYMENT_ALLOCATE plus view. Use only current VERIFIED facts, clean pinned proof and active Admin-approved MANUAL loan snapshots. Allow exact partial and unapplied proposals, explicit advance intent and retained bank-reference provenance. Preserve schedule totals as original facts rather than claim they are current remaining balances. No component formula, automatic policy activation, installment reservation or paid status is introduced. Future final Admin approval must exclude every retained facts/allocation contributor and the verifier, lock/recheck official available amounts and post atomically; V10 is not that approval.

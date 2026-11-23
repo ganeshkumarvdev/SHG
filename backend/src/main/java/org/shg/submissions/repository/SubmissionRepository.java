@@ -19,9 +19,9 @@ public class SubmissionRepository {
     public record Row(UUID id,UUID draft,UUID loan,UUID revision,UUID submittedBy,Instant submittedAt,String status,
                       long draftVersion,boolean currentRequest,Decision decision) { }
     private static final String FROM=" FROM repayment_submissions s JOIN repayment_drafts d ON d.id=s.draft_id"
-            + " JOIN shg_loans l ON l.id=s.loan_id JOIN shg_groups g ON g.id=l.group_id LEFT JOIN payment_verifications v ON v.submission_id=s.id ";
+            + " JOIN shg_loans l ON l.id=s.loan_id JOIN shg_groups g ON g.id=l.group_id LEFT JOIN payment_verifications v ON v.submission_id=s.id LEFT JOIN payment_approvals a ON a.submission_id=s.id ";
     private static final String SELECT="SELECT s.*,d.version AS draft_version,(d.latest_submission_id=s.id) AS current_request,"
-            + "coalesce(v.verdict,'SUBMITTED') AS status,v.id AS decision_id,v.verdict,v.reviewed_by,v.reviewed_at,v.reason AS decision_reason";
+            + "coalesce(a.verdict,v.verdict,'SUBMITTED') AS status,v.id AS decision_id,v.verdict,v.reviewed_by,v.reviewed_at,v.reason AS decision_reason";
     private static final String READ="("+ScopeSql.group("g","view")+" OR (s.submitted_by=:actorId AND "+ScopeSql.group("g","record")+"))";
     private final NamedParameterJdbcTemplate jdbc;
     public SubmissionRepository(NamedParameterJdbcTemplate jdbc) { this.jdbc=jdbc; }
@@ -44,7 +44,7 @@ public class SubmissionRepository {
         var params=parameters(context).addValue("size",size).addValue("offset",(long)page*size);
         String where=" WHERE "+READ;
         if(draft!=null) { where+=" AND s.draft_id=:draft"; params.addValue("draft",draft); }
-        if(status!=null) { where+=" AND coalesce(v.verdict,'SUBMITTED')=:status"; params.addValue("status",status); }
+        if(status!=null) { where+=" AND coalesce(a.verdict,v.verdict,'SUBMITTED')=:status"; params.addValue("status",status); }
         return new PageResponse<>(jdbc.query(ScopeSql.TREE+"SELECT s.id"+FROM+where+" ORDER BY s.submitted_at DESC,s.id LIMIT :size OFFSET :offset",params,
                 (rs,n)->rs.getObject(1,UUID.class)),page,size,jdbc.queryForObject(ScopeSql.TREE+"SELECT count(*)"+FROM+where,params,Long.class));
     }

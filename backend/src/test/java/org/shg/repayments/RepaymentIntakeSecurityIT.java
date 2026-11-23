@@ -70,7 +70,7 @@ class RepaymentIntakeSecurityIT {
             bootstrap.initialize("repayment-admin",TEMP,Set.of(Permission.GEOGRAPHY_MANAGE,Permission.GROUP_CREATE,
                     Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
                     Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT,
-                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE));
+                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE));
             var session=login("repayment-admin",TEMP);
             send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
         }
@@ -307,8 +307,9 @@ class RepaymentIntakeSecurityIT {
                 .andExpect(jsonPath("$.decision.reviewedBy").value(verifier.id().toString())).andExpect(jsonPath("$.revision.facts.amount").value("0.30"));
         assertEquals("DRAFT",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
         assertEquals(1,jdbc.queryForObject("SELECT version FROM shg_loans WHERE id=?",Integer.class,loan.id()));
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('financial_ledger_entries','repayment_allocations')",Integer.class));
-        send(post("/api/v1/repayment-submissions/"+submission+"/approval"),root,Map.of(),404);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_batches WHERE loan_id=?",Integer.class,loan.id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocations WHERE loan_id=?",Integer.class,loan.id()));
+        send(post("/api/v1/repayment-submissions/"+submission+"/approval"),root,Map.of(),405);
     }
     @Test void evenTheAdministratorCannotReviewTheirOwnSubmission() throws Exception {
         Draft draft=draft(loan(),root); UUID submission=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
@@ -575,6 +576,173 @@ class RepaymentIntakeSecurityIT {
                   receipt_amount,0,false,bank_source_reference,'Invalid empty plan',prepared_by,CURRENT_TIMESTAMP FROM repayment_allocation_plans WHERE id=?
                 """,UUID.randomUUID(),plan));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
+    }
+    private void organizationApproval(UUID user) {
+        UUID role=UUID.randomUUID(),assignment=UUID.randomUUID();
+        jdbc.update("INSERT INTO roles(id,code,display_name) VALUES (?,?,'Synthetic final Admin')",role,"R_"+key());
+        jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,'REPAYMENT_APPROVE')",role);
+        Timestamp from=Timestamp.from(Instant.now().minusSeconds(60));
+        jdbc.update("INSERT INTO user_roles(id,user_id,role_id,valid_from,granted_by) VALUES (?,?,?,?,?)",assignment,user,role,from,rootId);
+        jdbc.update("INSERT INTO user_organization_assignments(id,user_role_id,valid_from,granted_by) VALUES (?,?,?,?)",UUID.randomUUID(),assignment,from,rootId);
+    }
+    private Actor finalAdmin(Loan loan) throws Exception {
+        Actor admin=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_REJECT)));
+        organizationApproval(admin.id());return admin;
+    }
+    private Map<String,Object> finalCommand(UUID plan,String verdict,int revision) {
+        var body=new HashMap<String,Object>();body.put("verdict",verdict);if(plan!=null) { body.put("planId",plan); }
+        body.put("expectedDraftVersion",3);body.put("expectedPlanRevision",revision);body.put("bankAllocationConfirmed",true);
+        body.put("advanceApproved",false);body.put("reason","Independent final Admin bank receipt review");return body;
+    }
+    private MvcResult finalDecision(AllocationFixture f,Actor admin,Map<String,Object> command,String requestKey,int status) throws Exception {
+        return send(post("/api/v1/repayment-submissions/"+f.submission()+"/approval-decisions").header("Idempotency-Key",requestKey),admin.session(),command,status);
+    }
+    private AllocationFixture anotherVerified(AllocationFixture existing) throws Exception {
+        Draft draft=draft(existing.loan(),root);UUID receipt=clean(draft);UUID source=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
+        review(source,reviewer(existing.loan()).session(),"VERIFIED",2,key(),200);
+        return new AllocationFixture(existing.loan(),draft,source,existing.first(),existing.future(),receipt);
+    }
+    @Test void finalAdminApprovalPostsBalancedLedgerAndOnlyAppliedMoneyReducesScheduleDues() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());
+        var result=finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),201);
+        assertEquals("APPROVED",field(result,"$.status"));assertNotNull(field(result,"$.ledgerBatchId"));
+        mvc.perform(get("/api/v1/repayment-submissions/"+f.submission()).secure(true).session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.currentDraftVersion").value(4));
+        read("/api/v1/repayment-submissions?status=APPROVED",admin.session(),200);
+        var ledger=read("/api/v1/repayment-submissions/"+f.submission()+"/ledger",admin.session(),200);
+        assertEquals(3,((List<?>)JsonPath.read(body(ledger),"$.entries")).size());
+        assertEquals("0.30",jdbc.queryForObject("SELECT sum(amount)::text FROM financial_ledger_entries WHERE batch_id=? AND side='DEBIT'",String.class,UUID.fromString(field(result,"$.ledgerBatchId"))));
+        assertEquals("0.30",jdbc.queryForObject("SELECT sum(amount)::text FROM financial_ledger_entries WHERE batch_id=? AND side='CREDIT'",String.class,UUID.fromString(field(result,"$.ledgerBatchId"))));
+        mvc.perform(get("/api/v1/loans/"+f.loan().id()+"/financial-summary").secure(true).session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduledTotal").value("0.70")).andExpect(jsonPath("$.postedReceiptTotal").value("0.30"))
+                .andExpect(jsonPath("$.appliedTotal").value("0.10")).andExpect(jsonPath("$.unappliedTotal").value("0.20"))
+                .andExpect(jsonPath("$.scheduledUnpaidTotal").value("0.60")).andExpect(jsonPath("$.bankReconciled").value(false))
+                .andExpect(jsonPath("$.outstandingPrincipal").doesNotExist());
+        mvc.perform(get("/api/v1/loans/"+f.loan().id()+"/financial-installments?size=1").secure(true).session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].unpaidAmount").value("0.10"))
+                .andExpect(jsonPath("$.items[0].state").value("DUE"));
+        mvc.perform(get("/api/v1/repayment-submissions/"+f.submission()+"/allocation-plans/"+plan).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.officialEffect").value("POSTED"));
+        prepare(f,root,allocation(f),key(),409);
+    }
+    @Test void finalApprovalRequiresOrganizationAuthorityAndAnIndependentActor() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));var command=finalCommand(plan,"APPROVED",1);
+        Actor groupOnly=actor(new Grant(f.loan().group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_APPROVE)));
+        finalDecision(f,groupOnly,command,key(),403);finalDecision(f,new Actor(rootId,root),command,key(),403);
+        UUID verifier=jdbc.queryForObject("SELECT reviewed_by FROM payment_verifications WHERE submission_id=?",UUID.class,f.submission());organizationApproval(verifier);
+        String login=jdbc.queryForObject("SELECT login_normalized FROM users WHERE id=?",String.class,verifier);
+        finalDecision(f,new Actor(verifier,login(login,PASSWORD)),command,key(),403);
+        Actor wrongGroup=finalAdmin(loan());finalDecision(f,wrongGroup,command,key(),404);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_approvals WHERE submission_id=?",Integer.class,f.submission()));
+    }
+    @Test void everyRetainedAllocationPreparerIsExcludedFromFinalReview() throws Exception {
+        var f=allocationFixture();Actor admin=finalAdmin(f.loan());
+        UUID role=jdbc.queryForObject("SELECT ur.role_id FROM user_roles ur JOIN role_permissions p ON p.role_id=ur.role_id WHERE ur.user_id=? AND p.permission_code='REPAYMENT_VIEW'",UUID.class,admin.id());
+        jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,'REPAYMENT_ALLOCATE')",role);
+        prepare(f,admin.session(),allocation(f),key(),201);
+        var revised=allocation(f);revised.put("expectedPlanRevision",1);UUID plan=UUID.fromString(field(prepare(f,root,revised,key(),201),"$.planId"));
+        finalDecision(f,admin,finalCommand(plan,"APPROVED",2),key(),403);
+    }
+    @Test void finalApprovalReplayDoesNotDoublePostAndRechecksAuthority() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());
+        var command=finalCommand(plan,"APPROVED",1);String requestKey=key();var first=finalDecision(f,admin,command,requestKey,201);
+        assertEquals(body(first),body(finalDecision(f,admin,command,requestKey,201)));
+        command.put("reason","Changed payload");finalDecision(f,admin,command,requestKey,409);command.put("reason","Independent final Admin bank receipt review");
+        jdbc.update("UPDATE user_organization_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",admin.id());
+        finalDecision(f,admin,command,requestKey,403);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_batches b JOIN payment_approvals a ON a.id=b.approval_id WHERE a.submission_id=?",Integer.class,f.submission()));
+    }
+    @Test void finalApprovalRejectsOldPlanAndRequiresBankAndAdvanceConfirmation() throws Exception {
+        var f=allocationFixture();Actor admin=finalAdmin(f.loan());
+        UUID old=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));
+        var future=allocation(f);future.put("expectedPlanRevision",1);future.put("advanceRequested",true);future.put("lines",List.of(Map.of("installmentId",f.future(),"amount","0.10")));
+        UUID plan=UUID.fromString(field(prepare(f,root,future,key(),201),"$.planId"));
+        finalDecision(f,admin,finalCommand(old,"APPROVED",1),key(),409);
+        var command=finalCommand(plan,"APPROVED",2);finalDecision(f,admin,command,key(),409);command.put("advanceApproved",true);command.put("bankAllocationConfirmed",false);
+        finalDecision(f,admin,command,key(),409);command.put("bankAllocationConfirmed",true);finalDecision(f,admin,command,key(),201);
+    }
+    @Test void finalReceiptIntegrityFailureCanBeReturnedWithoutPostingAndCorrected() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());
+        Files.writeString(FILES.resolve(f.receipt()+".blob"),"damaged after plan preparation");
+        finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),409);
+        var result=finalDecision(f,admin,finalCommand(plan,"RETURNED_FOR_CORRECTION",1),key(),201);assertNull(JsonPath.read(body(result),"$.ledgerBatchId"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocations a JOIN payment_approvals p ON p.id=a.approval_id WHERE p.submission_id=?",Integer.class,f.submission()));
+        read("/api/v1/repayment-submissions/"+f.submission()+"/ledger",admin.session(),404);
+        var correction=revise(new Draft(f.draft().id(),f.draft().revision(),4));
+        var revised=send(post("/api/v1/repayment-drafts/"+f.draft().id()+"/revisions").header("Idempotency-Key",key()),root,correction,201);
+        Draft next=new Draft(f.draft().id(),UUID.fromString(field(revised,"$.revisionId")),5);
+        UUID resubmitted=UUID.fromString(field(submit(next,List.of(clean(next)),key(),201),"$.submissionId"));
+        review(resubmitted,reviewer(f.loan()).session(),"VERIFIED",6,key(),200);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM payment_approvals WHERE submission_id=? AND verdict='RETURNED_FOR_CORRECTION'",Integer.class,f.submission()));
+    }
+    @Test void finalAdminCanRejectVerifiedClaimWithoutAnAllocationPlan() throws Exception {
+        var f=allocationFixture();Actor admin=finalAdmin(f.loan());finalDecision(f,admin,finalCommand(null,"REJECTED",0),key(),201);
+        assertEquals("REJECTED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,f.draft().id()));
+        read("/api/v1/repayment-submissions/"+f.submission()+"/ledger",admin.session(),404);
+        var correction=revise(new Draft(f.draft().id(),f.draft().revision(),4));
+        send(post("/api/v1/repayment-drafts/"+f.draft().id()+"/revisions").header("Idempotency-Key",key()),root,correction,409);
+    }
+    @Test void finalAuditFailureRollsBackStatusApprovalAllocationsLedgerAndReplayRecord() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());String requestKey=key();
+        rejectAudit("PAYMENT_FINAL_APPROVED");
+        try { finalDecision(f,admin,finalCommand(plan,"APPROVED",1),requestKey,500); } finally { restoreAudit(); }
+        assertEquals("VERIFIED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,f.draft().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_approvals WHERE submission_id=?",Integer.class,f.submission()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_batches WHERE loan_id=?",Integer.class,f.loan().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocations WHERE loan_id=?",Integer.class,f.loan().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM idempotency_records WHERE operation=? AND request_key=?",Integer.class,"FINAL_PAYMENT_DECISION:"+f.submission(),requestKey));
+        finalDecision(f,admin,finalCommand(plan,"APPROVED",1),requestKey,201);
+    }
+    @Test void twoPaymentClaimsCannotOverallocateOneInstallment() throws Exception {
+        var f=allocationFixture();var second=anotherVerified(f);Actor admin=finalAdmin(f.loan());
+        var one=allocation(f);one.put("lines",List.of(Map.of("installmentId",f.first(),"amount","0.20")));one.put("unappliedAmount","0.10");
+        var two=allocation(second);two.put("lines",List.of(Map.of("installmentId",second.first(),"amount","0.20")));two.put("unappliedAmount","0.10");
+        UUID plan1=UUID.fromString(field(prepare(f,root,one,key(),201),"$.planId")),plan2=UUID.fromString(field(prepare(second,root,two,key(),201),"$.planId"));
+        String token=csrf(admin.session()),data1=json.writeValueAsString(finalCommand(plan1,"APPROVED",1)),data2=json.writeValueAsString(finalCommand(plan2,"APPROVED",1));var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->rawFinal(f.submission(),admin.session(),token,data1));var b=pool.submit(()->rawFinal(second.submission(),admin.session(),token,data2));
+            assertEquals(Set.of(201,409),Set.of(a.get(),b.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals("0.20",jdbc.queryForObject("SELECT sum(amount)::text FROM repayment_allocations WHERE installment_id=?",String.class,f.first()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_batches WHERE loan_id=?",Integer.class,f.loan().id()));
+    }
+    private int rawFinal(UUID submission,MockHttpSession session,String token,String data) throws Exception {
+        return mvc.perform(post("/api/v1/repayment-submissions/"+submission+"/approval-decisions").secure(true).session(session).header("X-CSRF-TOKEN",token)
+                .header("Idempotency-Key",key()).contentType("application/json").content(data)).andReturn().getResponse().getStatus();
+    }
+    @Test void entireUnappliedApprovalBalancesLedgerWithoutReducingDues() throws Exception {
+        var f=allocationFixture();var command=allocation(f);command.put("lines",List.of());command.put("unappliedAmount","0.30");
+        UUID plan=UUID.fromString(field(prepare(f,root,command,key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),201);
+        mvc.perform(get("/api/v1/loans/"+f.loan().id()+"/financial-summary").secure(true).session(admin.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.appliedTotal").value("0.00")).andExpect(jsonPath("$.unappliedTotal").value("0.30"))
+                .andExpect(jsonPath("$.scheduledUnpaidTotal").value("0.70"));
+    }
+    @Test void postedHistoryCannotBeEditedDeletedOrExtendedAndReadsRemainScoped() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());
+        var result=finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),201);UUID batch=UUID.fromString(field(result,"$.ledgerBatchId"));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE payment_approvals SET reason='edited' WHERE submission_id=?",f.submission()));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_allocations WHERE loan_id=?",f.loan().id()));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE financial_ledger_entries SET amount=0.01 WHERE batch_id=?",batch));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO financial_ledger_entries(id,batch_id,loan_id,side,account,amount) VALUES (?,?,?,'CREDIT','UNAPPLIED_CONTROL',0.01)",UUID.randomUUID(),batch,f.loan().id()));
+        Actor hidden=finalAdmin(loan());read("/api/v1/repayment-submissions/"+f.submission()+"/approval",hidden.session(),404);
+        read("/api/v1/repayment-submissions/"+f.submission()+"/ledger",hidden.session(),404);read("/api/v1/loans/"+f.loan().id()+"/financial-summary",hidden.session(),404);
+        Actor view=actor(new Grant(f.loan().group(),Set.of(Permission.REPAYMENT_VIEW)));read("/api/v1/loans/"+f.loan().id()+"/financial-summary",view.session(),404);
+    }
+    @Test void databaseRejectsApprovalWithoutMatchingPostingOrWithoutIndependentAdmin() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));Actor admin=finalAdmin(f.loan());
+        String sql="""
+                INSERT INTO payment_approvals(id,submission_id,loan_id,revision_id,verification_id,plan_id,verdict,draft_version,plan_revision,
+                    bank_allocation_confirmed,advance_approved,decided_by,decided_at,reason)
+                SELECT ?,submission_id,loan_id,revision_id,verification_id,id,'APPROVED',3,revision,true,false,?,CURRENT_TIMESTAMP,'Direct SQL incomplete posting'
+                  FROM repayment_allocation_plans WHERE id=?
+                """;
+        assertThrows(DataAccessException.class,()->jdbc.update(sql,UUID.randomUUID(),rootId,plan));
+        assertThrows(DataAccessException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            jdbc.update(sql,UUID.randomUUID(),admin.id(),plan);
+            jdbc.update("UPDATE repayment_drafts SET status='APPROVED',version=version+1 WHERE id=?",f.draft().id());
+        }));
+        assertEquals("VERIFIED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,f.draft().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_approvals WHERE submission_id=?",Integer.class,f.submission()));
     }
     private Actor reviewer(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY))); }
     private UUID clean(Draft draft) throws Exception {

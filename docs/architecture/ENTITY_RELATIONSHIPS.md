@@ -1,5 +1,18 @@
 # Entity relationships
 
+V11 final decisions and official posting bind exact source plans and schedules. Each positive final decision owns one balanced receipt batch; negative decisions own no allocations or batch.
+
+```mermaid
+erDiagram
+    REPAYMENT_SUBMISSIONS ||--o| PAYMENT_APPROVALS : finally_reviews
+    REPAYMENT_ALLOCATION_PLANS o|--o| PAYMENT_APPROVALS : selects
+    PAYMENT_APPROVALS ||--o{ REPAYMENT_ALLOCATIONS : posts
+    PAYMENT_APPROVALS ||--o| FINANCIAL_LEDGER_BATCHES : records
+    FINANCIAL_LEDGER_BATCHES ||--|{ FINANCIAL_LEDGER_ENTRIES : balances
+    LOAN_SCHEDULES ||--o{ REPAYMENT_ALLOCATIONS : applies
+    USERS ||--o{ PAYMENT_APPROVALS : decides
+```
+
 V10 retains non-posting allocation plans against exact VERIFIED facts and approved loan sources. Composite FKs restrict every line to that loan's approved schedule; these are proposed amounts, not posted financial allocations.
 
 ```mermaid
