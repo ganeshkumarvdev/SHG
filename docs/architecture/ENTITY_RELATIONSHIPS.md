@@ -1,5 +1,17 @@
 # Entity relationships
 
+V10 retains non-posting allocation plans against exact VERIFIED facts and approved loan sources. Composite FKs restrict every line to that loan's approved schedule; these are proposed amounts, not posted financial allocations.
+
+```mermaid
+erDiagram
+    REPAYMENT_SUBMISSIONS ||--o{ REPAYMENT_ALLOCATION_PLANS : proposes
+    PAYMENT_VERIFICATIONS ||--o{ REPAYMENT_ALLOCATION_PLANS : pins
+    LOAN_APPROVALS ||--o{ REPAYMENT_ALLOCATION_PLANS : pins
+    REPAYMENT_ALLOCATION_PLANS ||--o{ REPAYMENT_ALLOCATION_PLAN_LINES : contains
+    LOAN_SCHEDULES ||--o{ REPAYMENT_ALLOCATION_PLAN_LINES : proposes_amount
+    USERS ||--o{ REPAYMENT_ALLOCATION_PLANS : prepares
+```
+
 V9 adds the following retained loan approval relationships. Same-loan composite foreign keys bind all source snapshots; an SHG can retain multiple independently approved loans.
 
 ```mermaid

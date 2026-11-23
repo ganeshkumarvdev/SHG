@@ -1,5 +1,13 @@
 # Architecture decisions and client validation register
 
+## V10 — Non-posting manual allocation preparation (2026-11-23)
+
+Implement [immutable plans and previews](../../backend/ALLOCATION_PLANS.md) before financial posting. Scope is explicit REPAYMENT_ALLOCATE plus view. Use only current VERIFIED facts, clean pinned proof and active Admin-approved MANUAL loan snapshots. Allow exact partial and unapplied proposals, explicit advance intent and retained bank-reference provenance. Preserve schedule totals as original facts rather than claim they are current remaining balances. No component formula, automatic policy activation, installment reservation or paid status is introduced. Future final Admin approval must exclude every retained facts/allocation contributor and the verifier, lock/recheck official available amounts and post atomically; V10 is not that approval.
+
+## Repayment policy selection and Admin-only final approval (2026-11-23)
+
+The client explicitly restricted final payment approval to Admin and delegated suitable policy choices. Adopt [the bank-backed repayment policy](BANK_REPAYMENT_POLICY.md): lender-authoritative component rules; oldest-due-first suggestions when lender-compatible; partial amounts with remaining dues; excess retained unapplied pending bank confirmation; explicit bank-backed advance/prepayment treatment; separate verifier/final Admin approver; linked, dual-controlled reversals. These are selected application policies, not a universal RBI appropriation order. Actual bank terms and regulatory applicability must be sourced per loan. This document change does not implement payment allocations, final approval, ledger or automatic activation; V9 remains unchanged. Earlier unresolved separation-of-duties notes are superseded by the selected policy.
+
 ## V9 — Admin loan approval and allocation intent (2026-11-22)
 
 Implemented [versioned settings and Admin loan approval](../../backend/LOAN_APPROVAL.md) without introducing payment posting. `LOAN_APPROVE` requires organization authority, independent of role names. An omitted registration mode produces an unconfigured draft for compatibility; approval cannot infer a default. MANUAL activation pins current effective bank source snapshots and latest settings. AUTOMATIC selection records intent but returns a clear conflict on activation until bank rules are confirmed. Multiple loans per group are supported with separate approvals. Approved context remains frozen pending a future rescheduling/policy-change workflow. Historical ACTIVE loans are not retroactively declared approved. Loan registrar self-approval is permitted with Admin authority; payment contributor self-review remains prohibited. Final verifier/approver separation is still unresolved.

@@ -69,7 +69,8 @@ class RepaymentIntakeSecurityIT {
         if(Integer.valueOf(0).equals(jdbc.queryForObject("SELECT count(*) FROM users",Integer.class))) {
             bootstrap.initialize("repayment-admin",TEMP,Set.of(Permission.GEOGRAPHY_MANAGE,Permission.GROUP_CREATE,
                     Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
-                    Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT));
+                    Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT,
+                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE));
             var session=login("repayment-admin",TEMP);
             send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
         }
@@ -450,6 +451,130 @@ class RepaymentIntakeSecurityIT {
         Actor mixed=actor(new Grant(a.group(),Set.of(Permission.REPAYMENT_MANAGE)),new Grant(b.group(),Set.of(Permission.REPAYMENT_VIEW)));
         send(post("/api/v1/repayment-drafts/"+original.id()+"/revisions").header("Idempotency-Key",key()),mixed.session(),revise(original),404);
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_draft_revisions WHERE draft_id=?",Integer.class,original.id()));
+    }
+    record AllocationFixture(Loan loan,Draft draft,UUID submission,UUID first,UUID future,UUID receipt) { }
+    private AllocationFixture allocationFixture() throws Exception {
+        Loan loan=loan();
+        UUID setting=UUID.fromString(field(send(post("/api/v1/loans/"+loan.id()+"/allocation-settings").header("Idempotency-Key",key()),root,
+                Map.of("mode","MANUAL","expectedVersion",1,"reason","Synthetic bank policy"),201),"$.settingId"));
+        UUID schedule=UUID.fromString(field(send(post("/api/v1/loans/"+loan.id()+"/schedule-versions").header("Idempotency-Key",key()),root,
+                Map.of("termsVersionId",loan.terms(),"effectiveFrom",today.toString(),"sourceReference","Synthetic approved bank schedule","expectedVersion",2,
+                        "installments",List.of(Map.of("installmentNumber",1,"dueDate",today.toString(),"total","0.20"),Map.of("installmentNumber",2,"dueDate",today.plusDays(30).toString(),"total","0.50")),"reason","Synthetic bank schedule"),201),"$.versionId"));
+        send(post("/api/v1/loans/"+loan.id()+"/approvals").header("Idempotency-Key",key()),root,Map.of("termsVersionId",loan.terms(),"scheduleVersionId",schedule,
+                "allocationSettingId",setting,"expectedVersion",3,"reason","Synthetic Admin approval"),201);
+        Draft draft=draft(loan,root);UUID receipt=clean(draft);UUID source=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
+        review(source,reviewer(loan).session(),"VERIFIED",2,key(),200);
+        var entries=jdbc.queryForList("SELECT id FROM loan_schedules WHERE schedule_version_id=? ORDER BY installment_number",UUID.class,schedule);
+        return new AllocationFixture(loan,draft,source,entries.get(0),entries.get(1),receipt);
+    }
+    private Map<String,Object> allocation(AllocationFixture fixture) {
+        return new HashMap<>(Map.of("expectedDraftVersion",3,"expectedPlanRevision",0,"lines",List.of(Map.of("installmentId",fixture.first(),"amount","0.10")),
+                "unappliedAmount","0.20","advanceRequested",false,"bankSourceReference","PRIVATE-BANK-ALLOCATION-SOURCE","reason","Propose exact manual allocation"));
+    }
+    private MvcResult prepare(AllocationFixture fixture,MockHttpSession actor,Map<String,Object> command,String requestKey,int status) throws Exception {
+        return send(post("/api/v1/repayment-submissions/"+fixture.submission()+"/allocation-plans").header("Idempotency-Key",requestKey),actor,command,status);
+    }
+    @Test void allocationPreviewAndRetainedPlanNeverPostOrChangeLoanOrPaymentVersions() throws Exception {
+        var f=allocationFixture();var command=allocation(f);
+        mvc.perform(get("/api/v1/repayment-submissions/"+f.submission()+"/allocation-installments?size=1").secure(true).session(root))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].id").value(f.first().toString()))
+                .andExpect(jsonPath("$.items[0].scheduledTotal").value("0.20")).andExpect(jsonPath("$.items[0].outstandingAmount").doesNotExist());
+        var preview=send(post("/api/v1/repayment-submissions/"+f.submission()+"/allocation-previews"),root,command,200);
+        assertEquals("0.10",field(preview,"$.allocatedAmount"));assertEquals("0.20",field(preview,"$.unappliedAmount"));
+        assertEquals("ORIGINAL_SCHEDULE_TOTALS_ONLY",field(preview,"$.balanceBasis"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
+        UUID plan=UUID.fromString(field(prepare(f,root,command,key(),201),"$.planId"));
+        mvc.perform(get("/api/v1/repayment-submissions/"+f.submission()+"/allocation-plans/"+plan).secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.officialEffect").value("NONE")).andExpect(jsonPath("$.plan.status").value("PREPARED"))
+                .andExpect(jsonPath("$.plan.receiptAmount").value("0.30")).andExpect(jsonPath("$.lines[0].amount").value("0.10"))
+                .andExpect(jsonPath("$.lines[0].principal").doesNotExist());
+        assertEquals(3,jdbc.queryForObject("SELECT version FROM repayment_drafts WHERE id=?",Integer.class,f.draft().id()));
+        assertEquals("VERIFIED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,f.draft().id()));
+        assertEquals(4,jdbc.queryForObject("SELECT version FROM shg_loans WHERE id=?",Integer.class,f.loan().id()));
+        assertFalse(jdbc.queryForObject("SELECT safe_changes::text FROM audit_logs WHERE entity_id=? AND action='REPAYMENT_ALLOCATION_PREPARED'",String.class,f.submission()).contains("PRIVATE-BANK"));
+    }
+    @Test void allocationRevisionsRetainHistoryAndReplayRechecksScope() throws Exception {
+        var f=allocationFixture();Actor allocator=actor(new Grant(f.loan().group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_ALLOCATE)));
+        var command=allocation(f);String requestKey=key();var first=prepare(f,allocator.session(),command,requestKey,201);
+        var revised=allocation(f);revised.put("expectedPlanRevision",1);revised.put("lines",List.of(Map.of("installmentId",f.first(),"amount","0.20")));revised.put("unappliedAmount","0.10");
+        prepare(f,allocator.session(),revised,key(),201);prepare(f,allocator.session(),command,key(),409);
+        assertEquals(body(first),body(prepare(f,allocator.session(),command,requestKey,201)));
+        mvc.perform(get("/api/v1/repayment-submissions/"+f.submission()+"/allocation-plans?size=1").secure(true).session(allocator.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].revision").value(2));
+        jdbc.update("UPDATE user_group_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",allocator.id());
+        prepare(f,allocator.session(),command,requestKey,404);
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
+    }
+    @Test void allocationCannotBorrowAnotherGroupsPermissionOrExposeForeignPlans() throws Exception {
+        var f=allocationFixture();Loan hidden=loan();Actor mixed=actor(new Grant(f.loan().group(),Set.of(Permission.REPAYMENT_VIEW)),new Grant(hidden.group(),Set.of(Permission.REPAYMENT_ALLOCATE)));
+        prepare(f,mixed.session(),allocation(f),key(),404);
+        send(post("/api/v1/repayment-submissions/"+f.submission()+"/allocation-previews"),mixed.session(),allocation(f),404);
+        Actor outsider=actor(new Grant(hidden.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_ALLOCATE)));
+        read("/api/v1/repayment-submissions/"+f.submission()+"/allocation-plans",outsider.session(),404);
+        read("/api/v1/repayment-submissions/"+f.submission()+"/allocation-installments",outsider.session(),404);
+        UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));
+        Draft other=draft(hidden,root);UUID otherSource=UUID.fromString(field(submit(other,List.of(clean(other)),key(),201),"$.submissionId"));
+        read("/api/v1/repayment-submissions/"+otherSource+"/allocation-plans/"+plan,root,404);
+    }
+    @Test void allocationRequiresExactTotalsDistinctPositiveLinesAndExplicitAdvanceIntent() throws Exception {
+        var f=allocationFixture();var command=allocation(f);command.put("unappliedAmount","0.19");prepare(f,root,command,key(),409);
+        command=allocation(f);command.put("lines",List.of(Map.of("installmentId",f.first(),"amount","0.21")));command.put("unappliedAmount","0.09");prepare(f,root,command,key(),409);
+        command=allocation(f);command.put("lines",List.of(Map.of("installmentId",f.first(),"amount","0.10"),Map.of("installmentId",f.first(),"amount","0.10")));command.put("unappliedAmount","0.10");prepare(f,root,command,key(),400);
+        command=allocation(f);command.put("lines",List.of(Map.of("installmentId",f.first(),"amount","0.00")));command.put("unappliedAmount","0.30");prepare(f,root,command,key(),400);
+        command=allocation(f);command.put("unappliedAmount",0.20);prepare(f,root,command,key(),400);
+        command=allocation(f);command.remove("expectedPlanRevision");prepare(f,root,command,key(),400);
+        command=allocation(f);command.put("lines",List.of(Map.of("installmentId",f.future(),"amount","0.10")));prepare(f,root,command,key(),409);
+        command.put("advanceRequested",true);prepare(f,root,command,key(),201);
+    }
+    @Test void anEntireReceiptCanBeProposedAsUnappliedWithoutInventingAnInstallmentPayment() throws Exception {
+        var f=allocationFixture();var command=allocation(f);command.put("lines",List.of());command.put("unappliedAmount","0.30");
+        UUID plan=UUID.fromString(field(prepare(f,root,command,key(),201),"$.planId"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plan_lines WHERE plan_id=?",Integer.class,plan));
+        assertEquals("VERIFIED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,f.draft().id()));
+    }
+    @Test void allocationRequiresVerifiedCurrentFactsAndAnApprovedLoan() throws Exception {
+        var f=allocationFixture();var stale=allocation(f);stale.put("expectedDraftVersion",2);prepare(f,root,stale,key(),409);
+        Draft pending=draft(f.loan(),root);UUID source=UUID.fromString(field(submit(pending,List.of(clean(pending)),key(),201),"$.submissionId"));
+        var command=allocation(f);command.put("expectedDraftVersion",2);
+        send(post("/api/v1/repayment-submissions/"+source+"/allocation-plans").header("Idempotency-Key",key()),root,command,409);
+        Loan unapproved=loan();Draft draft=draft(unapproved,root);UUID unapprovedSource=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
+        review(unapprovedSource,reviewer(unapproved).session(),"VERIFIED",2,key(),200);
+        send(post("/api/v1/repayment-submissions/"+unapprovedSource+"/allocation-plans").header("Idempotency-Key",key()),root,allocation(f),409);
+        var foreign=allocation(f);foreign.put("lines",List.of(Map.of("installmentId",UUID.randomUUID(),"amount","0.10")));prepare(f,root,foreign,key(),404);
+    }
+    @Test void receiptIntegrityIsRecheckedForAllocationPreparation() throws Exception {
+        var f=allocationFixture();Files.writeString(FILES.resolve(f.receipt()+".blob"),"changed after verification");
+        prepare(f,root,allocation(f),key(),409);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
+    }
+    @Test void allocationAuditFailureRollsBackPlanLinesAndReplayRecord() throws Exception {
+        var f=allocationFixture();String requestKey=key();rejectAudit("REPAYMENT_ALLOCATION_PREPARED");
+        try { prepare(f,root,allocation(f),requestKey,500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM idempotency_records WHERE operation=? AND request_key=?",Integer.class,"PREPARE_ALLOCATION:"+f.submission(),requestKey));
+        prepare(f,root,allocation(f),requestKey,201);
+    }
+    @Test void allocationRevisionRaceRejectsOneStalePreparer() throws Exception {
+        var f=allocationFixture();String payload=json.writeValueAsString(allocation(f)),token=csrf(root);var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->raw("/api/v1/repayment-submissions/"+f.submission()+"/allocation-plans",key(),token,payload).getResponse().getStatus());
+            var b=pool.submit(()->raw("/api/v1/repayment-submissions/"+f.submission()+"/allocation-plans",key(),token,payload).getResponse().getStatus());
+            assertEquals(Set.of(201,409),Set.of(a.get(),b.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
+    }
+    @Test void databaseRetainsPlansFreezesLineSelectionAndEnforcesExactReconciliation() throws Exception {
+        var f=allocationFixture();UUID plan=UUID.fromString(field(prepare(f,root,allocation(f),key(),201),"$.planId"));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE repayment_allocation_plans SET reason='overwrite' WHERE id=?",plan));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_allocation_plan_lines WHERE plan_id=?",plan));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO repayment_allocation_plan_lines(plan_id,loan_id,schedule_version_id,installment_id,amount) SELECT id,loan_id,schedule_version_id,?,0.01 FROM repayment_allocation_plans WHERE id=?",f.future(),plan));
+        assertThrows(DataAccessException.class,()->jdbc.update("""
+                INSERT INTO repayment_allocation_plans(id,submission_id,loan_id,revision_id,verification_id,loan_approval_id,schedule_version_id,
+                  allocation_setting_id,revision,receipt_amount,unapplied_amount,advance_requested,bank_source_reference,reason,prepared_by,prepared_at)
+                SELECT ?,submission_id,loan_id,revision_id,verification_id,loan_approval_id,schedule_version_id,allocation_setting_id,revision+1,
+                  receipt_amount,0,false,bank_source_reference,'Invalid empty plan',prepared_by,CURRENT_TIMESTAMP FROM repayment_allocation_plans WHERE id=?
+                """,UUID.randomUUID(),plan));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_plans WHERE submission_id=?",Integer.class,f.submission()));
     }
     private Actor reviewer(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY))); }
     private UUID clean(Draft draft) throws Exception {

@@ -1,5 +1,7 @@
 # Local HTTPS runtime and CI
 
+V10 update: current smoke expects the V1–V10 migration chain. New manual allocation plans are validated by PostgreSQL integration tests, including scan-dependent paths using a protocol fixture; the HTTPS smoke retains the real receipt-quarantine submission gate and does not claim positive allocation preparation with a real scan engine. [V10 contract](../backend/ALLOCATION_PLANS.md).
+
 V9 update: the disposable HTTPS smoke now selects MANUAL allocation during registration, captures a bank schedule, performs Admin loan approval, checks ACTIVE status and reads the retained approval. Its synthetic bootstrap explicitly receives `LOAN_APPROVE` and schedule capture permissions; normal bootstrap grants remain unchanged. Official payment approval, allocations and ledger are still absent. [Loan approval contract](../backend/LOAN_APPROVAL.md).
 
 This is a development/verification environment for the current backend, not a VPS production deployment. It contains no Angular project and does not post official payments or ledger entries. V9 supports Admin loan approval/activation as documented above. Java stays **17**, Boot **4.1.2**, tests **JUnit 6**. Use Linux containers with Docker Compose v2, a JDK 17 build environment, Python 3 and OpenSSL. No Python package installation is needed.

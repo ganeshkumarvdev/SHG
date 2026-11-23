@@ -1,5 +1,7 @@
 # Admin loan approval and allocation settings — V9
 
+Policy update (2026-11-23): final **payment** approval is Admin-only, with a separate verifier and no contributor self-approval. The client delegated application repayment choices, now recorded in [the bank-backed policy](../docs/architecture/BANK_REPAYMENT_POLICY.md). Actual bank terms remain authoritative. This documentation update does not implement payment posting or remove V9's automatic-allocation activation gate; remaining-decision notes below are historical where superseded.
+
 Java 17, Spring Boot 4 and JUnit 6 remain unchanged. No dependency was added. This increment approves **loans**, not payments; no financial ledger, payment allocation or balance calculation is introduced.
 
 ## Authority and lifecycle

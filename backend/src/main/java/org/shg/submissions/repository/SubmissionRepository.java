@@ -83,6 +83,12 @@ public class SubmissionRepository {
                         && rs.getLong("version")==expectedVersion && row.id().equals(rs.getObject("latest_submission_id",UUID.class)));
         if(states.isEmpty() || !states.get(0)) { throw ApiException.conflict(); }
     }
+    public void lockVerified(Context context,Row row,long expectedVersion) {
+        var states=jdbc.query("SELECT status,version,latest_submission_id FROM repayment_drafts WHERE id=:draft FOR UPDATE",
+                context.parameters().addValue("draft",row.draft()),(rs,n)->"VERIFIED".equals(rs.getString("status"))
+                        && rs.getLong("version")==expectedVersion && row.id().equals(rs.getObject("latest_submission_id",UUID.class)));
+        if(states.isEmpty() || !states.get(0)) { throw ApiException.conflict(); }
+    }
     public long reviewed(Context context,UUID draft,String verdict) {
         return jdbc.queryForObject("UPDATE repayment_drafts SET status=:status,version=version+1 WHERE id=:draft RETURNING version",
                 context.parameters().addValue("draft",draft).addValue("status",verdict),Long.class);

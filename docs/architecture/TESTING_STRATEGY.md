@@ -1,5 +1,9 @@
 # Testing strategy
 
+V10 Docker HTTPS smoke also passes the current migration, loan approval, restricted-runtime, session/CSRF, receipt-quarantine and readiness checks. Disposable cleanup completed. Positive allocation/receipt paths use the integration-test scanner protocol fixture; real-engine and financial-posting acceptance remain pending.
+
+Latest V10 result: **150 tests pass (31 unit/MVC + 119 PostgreSQL-backed), zero failures/errors/skips**, Java 17 `clean verify`. Ten new allocation scenarios test verified/approved source eligibility, exact partial/unapplied/advance amounts, no balance/version effects, immutable revisions, current authorization, cross-group isolation, receipt recheck, audit rollback, stale writers/races and database reconciliation/frozen lines. V1–V10 upgrade passes. Positive scan-dependent preparation uses the deterministic ClamAV protocol fixture. [Evidence and limits](../../backend/VALIDATION.md), [V10 contracts](../../backend/ALLOCATION_PLANS.md).
+
 V9 HTTPS Compose smoke also passes, including actual Admin mode selection, schedule capture, approval/activation and retained approval read-back through Nginx, followed by the existing security/quarantine checks and disposable-resource cleanup.
 
 Latest V9 result: **140 tests pass (31 unit/MVC + 109 PostgreSQL-backed), zero failures/errors/skips** using Java 17 Maven `verify`. Nine new loan scenarios cover Admin allocation selection, multiple loans in one group, exact-source approval, effective dates, history immutability, organization versus group authority, audit rollback, automatic-rule gating, direct-SQL activation denial, approval races, revoked-authority replay and inactive lenders. V1–V9 upgrade passes. [Validation evidence](../../backend/VALIDATION.md), [implemented loan approval boundary](../../backend/LOAN_APPROVAL.md).

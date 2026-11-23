@@ -1,5 +1,7 @@
 # Client workflow clarifications — 2026-11-21
 
+Update 2026-11-23: [V10 manual allocation previews and immutable plans](../../backend/ALLOCATION_PLANS.md) are implemented for current VERIFIED payments on active approved MANUAL loans. Plans remain non-posting, preserve exact source/proof pins and have no balance effect. Admin-only final payment approval and official ledger remain pending.
+
 Update 2026-11-22: V9 now implements Admin allocation selection at registration, explicit configuration of existing drafts, retained settings history and Admin loan approval/activation for MANUAL loans. AUTOMATIC intent is retained but activation remains gated on confirmed rules. See [the implemented V9 contract](../../backend/LOAN_APPROVAL.md). The earlier V8-only implementation boundary below is historical; payment allocation, final payment approval and ledger remain pending.
 
 This addendum records direct client instructions after the original BRD. It distinguishes confirmed requirements from implemented features. It does not change the original BRD.
@@ -8,7 +10,7 @@ This addendum records direct client instructions after the original BRD. It dist
 
 - Admin and assigned SHG Leader enter payment amounts and can correct them. Corrections retain the prior facts, editor, timestamp and reason. Submitted facts must go through correction and review again; approved transactions require a separate audited reversal/correction workflow.
 - A screenshot, PDF or payment receipt image is mandatory for a payment submission. An absent payment is not a zero-value payment and does not clear an installment's due state.
-- Admin, assigned SHG Leader and Assistant are eligible to verify and give final payment approval, subject to explicit scoped permissions and independent review controls.
+- Superseding clarification (2026-11-23): Admin, assigned SHG Leader and Assistant may verify; **Admin alone gives final payment approval**. The prior broader final-approver list is withdrawn. See the [selected bank repayment policy](BANK_REPAYMENT_POLICY.md) for delegated design choices and implementation boundaries.
 - Admin, assigned SHG Leader and Assistant can manually select installments and allocation amounts. This latest clarification concerns allocation authority; it does not automatically grant Assistant permission to edit payment intake amounts.
 - Admin chooses manual or automatic allocation for each loan when it is created. Automatic allocation is an explicit per-loan policy, never an implicit fallback when manual instructions are missing.
 - One SHG can have multiple loans. Each loan needs Admin-side approval; approval of one loan does not approve another loan belonging to the same SHG.
@@ -31,4 +33,4 @@ The next loan-policy increment should retain Admin-selected allocation mode and 
 
 Manual allocation must identify installments from the approved schedule for the same loan. Allocations must reconcile exactly to the payment amount under confirmed excess-payment rules. Automatic previews must show the configured policy and proposed allocations before final approval. Only final approval may atomically persist official allocations and ledger entries; verification alone never changes balances.
 
-Confirm whether the independent verifier may also give final approval, or whether an additional independent approver is required. Role eligibility alone does not resolve this separation-of-duties decision. Confirm the exact automatic allocation rules before enabling that option.
+Under the client's delegated policy selection on 2026-11-23, use a different eligible Admin for final approval than the verifier or any payment/allocation contributor. Automatic allocation still requires a documented match to the actual loan's bank terms; selecting application defaults does not invent those terms. See [the selected policy](BANK_REPAYMENT_POLICY.md).
