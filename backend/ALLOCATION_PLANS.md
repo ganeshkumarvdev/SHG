@@ -1,5 +1,7 @@
 # Non-posting manual allocation plans — V10
 
+V12 update: an exactly compensated selected plan now reads `officialEffect=REVERSED`; the original PREPARED plan and all its source pins remain retained. Net remaining-amount checks belong to final posting/reversal workflows, not preparation. [Reversal contract](PAYMENT_REVERSALS.md).
+
 V11 update: [final Admin decisions and atomic posting](PAYMENT_POSTING.md) now select exact plans. Preparation itself remains non-posting and immutable. Plan detail shows `officialEffect=POSTED` for the exact positively approved plan, otherwise NONE. `plan.status` stays PREPARED as the retained preparation event; submission/final-decision status identifies approval. Earlier statements that final posting is unimplemented describe V10 only.
 
 This increment implements preparation and previews only. A retained plan has status **PREPARED**, never APPROVED or PAID. Preview returns **PREVIEW** and persists nothing. Neither changes payment status, draft/loan version, installments, bank balances, dues or ledger. Final payment approval is reserved for Admin under the [selected bank policy](../docs/architecture/BANK_REPAYMENT_POLICY.md) and is not implemented here.

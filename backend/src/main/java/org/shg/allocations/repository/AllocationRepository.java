@@ -56,6 +56,7 @@ public class AllocationRepository {
                 """,params,(rs,n)->new Proposed(rs.getObject("id",UUID.class),rs.getInt("installment_number"),rs.getObject("due_date",LocalDate.class),
                 new MoneyAmount(rs.getBigDecimal("total")),new MoneyAmount(rs.getBigDecimal("amount")),rs.getObject("due_date",LocalDate.class).isAfter(rs.getObject("payment_date",LocalDate.class))));
         boolean posted=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_approvals WHERE plan_id=:id AND verdict='APPROVED')",params,Boolean.class));
-        return new Detail(plan,List.copyOf(lines),"ORIGINAL_SCHEDULE_TOTALS_ONLY",posted?"POSTED":"NONE");
+        boolean reversed=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_approvals a JOIN financial_ledger_batches b ON b.approval_id=a.id JOIN financial_ledger_reversals r ON r.original_batch_id=b.id WHERE a.plan_id=:id)",params,Boolean.class));
+        return new Detail(plan,List.copyOf(lines),"ORIGINAL_SCHEDULE_TOTALS_ONLY",reversed?"REVERSED":posted?"POSTED":"NONE");
     }
 }

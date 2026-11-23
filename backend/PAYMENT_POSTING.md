@@ -1,5 +1,7 @@
 # Admin final payment decisions and atomic posting — V11
 
+V12 update: [dual-Admin full reversals](PAYMENT_REVERSALS.md) now record exact immutable compensation. Posting caps and applied/unapplied projections use net amounts; summaries add reversedReceiptTotal/netReceiptTotal while postedReceiptTotal remains gross. Original ledger reads expose effective reversal status and counter-batch link; original approvals/entries remain unchanged. Earlier reversal-pending statements below describe V11 only.
+
 V11 implements Admin-only final approval, return/correction and rejection after independent verification. Positive approval posts exact official installment allocations and a balanced **internal receipt-control ledger**, atomically with source status, audit and idempotency. It does not invent lender interest/component allocation, a bank general ledger, principal balances or bank reconciliation.
 
 Java 17, Spring Boot 4 and JUnit 6 remain unchanged. No library was added. Existing V1–V10 migrations are unchanged.

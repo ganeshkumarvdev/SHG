@@ -1,5 +1,9 @@
 # Local HTTPS runtime and CI
 
+The runtime-grant job now explicitly grants **SELECT only** on `effective_repayment_allocations`, because PostgreSQL's `pg_tables` table-grant query does not enumerate views. Smoke asserts SELECT is present and INSERT/UPDATE/DELETE are absent on this reviewed projection. Matching migration and runtime grants must complete before starting the V12 image; no schema CREATE, TRUNCATE or migration-history access is added.
+
+V12 update: smoke expects V1–V12 and checks zero reversed/net receipts plus the missing-authority reversal-request gate. Existing final approval, loan approval, session/TLS/quarantine and DB readiness checks remain. Positive evidence-backed reversal is covered by PostgreSQL integration tests using the scanner protocol fixture; no real-engine positive reversal is claimed by this smoke. [V12 contract](../backend/PAYMENT_REVERSALS.md).
+
 V11 update: HTTPS smoke expects V1–V11, checks financial projections before any payment posting, verifies that final review rejects an account lacking organization REPAYMENT_APPROVE, and retains the existing loan approval/TLS/session/quarantine checks. Positive payment posting is covered by PostgreSQL-backed tests with a scanner protocol fixture; smoke does not claim real-engine positive posting. [V11 contract](../backend/PAYMENT_POSTING.md).
 
 V10 update: current smoke expects the V1–V10 migration chain. New manual allocation plans are validated by PostgreSQL integration tests, including scan-dependent paths using a protocol fixture; the HTTPS smoke retains the real receipt-quarantine submission gate and does not claim positive allocation preparation with a real scan engine. [V10 contract](../backend/ALLOCATION_PLANS.md).

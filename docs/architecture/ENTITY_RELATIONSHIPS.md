@@ -1,5 +1,19 @@
 # Entity relationships
 
+V12 retains supporting evidence and independent decisions for full compensating reversal. Original rows remain unchanged; exact original entry/allocation links are unique and restored availability is projected from net allocations.
+
+```mermaid
+erDiagram
+    FINANCIAL_LEDGER_BATCHES ||--o{ PAYMENT_REVERSAL_REQUESTS : targets
+    PAYMENT_REVERSAL_REQUESTS ||--o{ PAYMENT_REVERSAL_EVIDENCE : supports
+    PAYMENT_REVERSAL_EVIDENCE ||--o| PAYMENT_REVERSAL_EVIDENCE_SCANS : clears
+    PAYMENT_REVERSAL_REQUESTS ||--o| PAYMENT_REVERSAL_DECISIONS : resolves
+    PAYMENT_REVERSAL_DECISIONS ||--o| FINANCIAL_LEDGER_REVERSALS : posts
+    FINANCIAL_LEDGER_REVERSALS ||--|{ FINANCIAL_LEDGER_REVERSAL_ENTRIES : compensates
+    FINANCIAL_LEDGER_ENTRIES ||--o| FINANCIAL_LEDGER_REVERSAL_ENTRIES : inverted_once
+    REPAYMENT_ALLOCATIONS ||--o| REPAYMENT_ALLOCATION_REVERSALS : compensates_once
+```
+
 V11 final decisions and official posting bind exact source plans and schedules. Each positive final decision owns one balanced receipt batch; negative decisions own no allocations or batch.
 
 ```mermaid

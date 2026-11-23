@@ -1,5 +1,7 @@
 # Client workflow clarifications — 2026-11-21
 
+V12 update: [dual-Admin full reversals](../../backend/PAYMENT_REVERSALS.md) are implemented with mandatory clean supporting bank evidence, exact linked compensation, no original-record edits and net availability/dues. A second authorized Admin decides each request; pending/rejected requests have no effect. Original approval remains retained while read APIs report effective REVERSED state. Bank import/matching, partial reversal, credit disposition and closed-loan reopening remain pending.
+
 V11 update (2026-11-23): [Admin-only final decisions and atomic posting](../../backend/PAYMENT_POSTING.md) are now implemented. An independent organization-authorized Admin approves the exact current bank-confirmed manual plan; official allocations, balanced receipt-control ledger, APPROVED status and audit commit together. Final return/correction and rejection remain non-posting. Unapplied amounts do not clear dues. Reversals, reconciliation, cross-claim duplicate tooling and unapplied disposition remain pending. Earlier implementation-boundary notes are historical where superseded.
 
 Update 2026-11-23: [V10 manual allocation previews and immutable plans](../../backend/ALLOCATION_PLANS.md) are implemented for current VERIFIED payments on active approved MANUAL loans. Plans remain non-posting, preserve exact source/proof pins and have no balance effect. Admin-only final payment approval and official ledger remain pending.

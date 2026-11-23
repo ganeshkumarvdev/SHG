@@ -70,7 +70,7 @@ class RepaymentIntakeSecurityIT {
             bootstrap.initialize("repayment-admin",TEMP,Set.of(Permission.GEOGRAPHY_MANAGE,Permission.GROUP_CREATE,
                     Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
                     Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT,
-                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE));
+                    Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE,Permission.REPAYMENT_REVERSE));
             var session=login("repayment-admin",TEMP);
             send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
         }
@@ -743,6 +743,212 @@ class RepaymentIntakeSecurityIT {
         }));
         assertEquals("VERIFIED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,f.draft().id()));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_approvals WHERE submission_id=?",Integer.class,f.submission()));
+    }
+    record PostedFixture(AllocationFixture source,UUID plan,UUID batch,Actor admin) { }
+    private Actor reversalAdmin(Loan loan) throws Exception {
+        Actor admin=finalAdmin(loan);addReversalPermission(admin.id());return admin;
+    }
+    private void addReversalPermission(UUID user) {
+        UUID role=jdbc.queryForObject("SELECT ur.role_id FROM user_roles ur JOIN role_permissions p ON p.role_id=ur.role_id WHERE ur.user_id=? AND p.permission_code='REPAYMENT_APPROVE'",UUID.class,user);
+        jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,'REPAYMENT_REVERSE')",role);
+    }
+    private PostedFixture postedFixture(boolean unapplied) throws Exception {
+        var f=allocationFixture();var body=allocation(f);if(unapplied) { body.put("lines",List.of());body.put("unappliedAmount","0.30"); }
+        UUID plan=UUID.fromString(field(prepare(f,root,body,key(),201),"$.planId"));Actor admin=reversalAdmin(f.loan());
+        UUID batch=UUID.fromString(field(finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),201),"$.ledgerBatchId"));return new PostedFixture(f,plan,batch,admin);
+    }
+    private String reversalPath(PostedFixture p) { return "/api/v1/repayment-submissions/"+p.source().submission()+"/reversal-requests"; }
+    private Map<String,Object> reversalBody(PostedFixture p,int revision) { return Map.of("originalBatchId",p.batch(),"expectedRequestRevision",revision,"bankEvidenceReference","PRIVATE-BANK-REVERSAL-REFERENCE","reason","Bank correction supported by retained evidence"); }
+    private MvcResult requestReversal(PostedFixture p,MockHttpSession actor,int revision,String requestKey,int status) throws Exception {
+        return send(post(reversalPath(p)).header("Idempotency-Key",requestKey),actor,reversalBody(p,revision),status);
+    }
+    private UUID requestReversal(PostedFixture p) throws Exception { return UUID.fromString(field(requestReversal(p,root,0,key(),201),"$.requestId")); }
+    private UUID reversalUpload(PostedFixture p,UUID request,int revision,MockHttpSession actor,byte[] bytes,String requestKey,int status) throws Exception {
+        var result=mvc.perform(multipart(reversalPath(p)+"/"+request+"/evidence").file(new MockMultipartFile("file","bank-correction.png","image/png",bytes))
+                .param("expectedRequestRevision",Integer.toString(revision)).param("reason","Supporting bank correction document").secure(true).session(actor)
+                .header("Idempotency-Key",requestKey).header("X-CSRF-TOKEN",csrf(actor))).andExpect(status().is(status)).andReturn();
+        return status==202?UUID.fromString(field(result,"$.id")):null;
+    }
+    private UUID cleanReversal(PostedFixture p,UUID request,int revision) throws Exception {
+        UUID id=reversalUpload(p,request,revision,root,png(),key(),202);
+        send(post(reversalPath(p)+"/"+request+"/evidence/"+id+"/security-scan"),root,Map.of(),200);return id;
+    }
+    private Map<String,Object> reversalDecision(String verdict,int revision,List<UUID> ids) {
+        return new HashMap<>(Map.of("verdict",verdict,"expectedRequestRevision",revision,"evidenceIds",ids,"bankReversalConfirmed",verdict.equals("APPROVED"),"reason","Independent Admin checked bank correction and evidence"));
+    }
+    private MvcResult decideReversal(PostedFixture p,UUID request,Actor admin,Map<String,Object> body,String requestKey,int status) throws Exception {
+        return send(post(reversalPath(p)+"/"+request+"/decisions").header("Idempotency-Key",requestKey),admin.session(),body,status);
+    }
+    @Test void approvedReversalCompensatesAllEntriesAndRestoresNetDuesWithoutEditingOriginals() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);
+        assertEquals("0.10",jdbc.queryForObject("SELECT sum(amount)::text FROM effective_repayment_allocations WHERE loan_id=?",String.class,p.source().loan().id()));
+        var result=decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),201);
+        UUID counter=UUID.fromString(field(result,"$.reversalBatchId"));
+        assertEquals("APPROVED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,p.source().draft().id()));
+        assertEquals(4,jdbc.queryForObject("SELECT version FROM repayment_drafts WHERE id=?",Integer.class,p.source().draft().id()));
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries WHERE batch_id=?",Integer.class,p.batch()));
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversal_entries WHERE reversal_id=?",Integer.class,counter));
+        assertEquals("0.30",jdbc.queryForObject("SELECT sum(amount)::text FROM financial_ledger_reversal_entries WHERE reversal_id=? AND side='DEBIT'",String.class,counter));
+        assertEquals("0.30",jdbc.queryForObject("SELECT sum(amount)::text FROM financial_ledger_reversal_entries WHERE reversal_id=? AND side='CREDIT'",String.class,counter));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_allocations WHERE loan_id=?",Integer.class,p.source().loan().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM effective_repayment_allocations WHERE loan_id=?",Integer.class,p.source().loan().id()));
+        mvc.perform(get("/api/v1/repayment-submissions/"+p.source().submission()).secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REVERSED"));
+        mvc.perform(get("/api/v1/repayment-submissions?status=REVERSED").secure(true).session(p.admin().session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/repayment-submissions/"+p.source().submission()+"/ledger").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.financialEffect").value("REVERSED")).andExpect(jsonPath("$.reversalBatchId").value(counter.toString()));
+        mvc.perform(get("/api/v1/repayment-submissions/"+p.source().submission()+"/allocation-plans/"+p.plan()).secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.officialEffect").value("REVERSED"));
+        mvc.perform(get("/api/v1/loans/"+p.source().loan().id()+"/financial-summary").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.postedReceiptTotal").value("0.30")).andExpect(jsonPath("$.reversedReceiptTotal").value("0.30"))
+                .andExpect(jsonPath("$.netReceiptTotal").value("0.00")).andExpect(jsonPath("$.appliedTotal").value("0.00"))
+                .andExpect(jsonPath("$.unappliedTotal").value("0.00")).andExpect(jsonPath("$.scheduledUnpaidTotal").value("0.70"));
+        mvc.perform(get("/api/v1/loans/"+p.source().loan().id()+"/financial-installments?size=1").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].unpaidAmount").value("0.20")).andExpect(jsonPath("$.items[0].state").value("DUE"));
+        read(reversalPath(p)+"/"+request+"/ledger",root,200);
+        assertFalse(jdbc.queryForObject("SELECT safe_changes::text FROM audit_logs WHERE entity_id=? AND action='PAYMENT_REVERSAL_REQUESTED'",String.class,p.source().submission()).contains("PRIVATE-BANK"));
+    }
+    @Test void reversalNeedsDifferentAdminAndBothOrganizationCapabilities() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);var command=reversalDecision("APPROVED",1,List.of(proof));
+        decideReversal(p,request,new Actor(rootId,root),command,key(),403);
+        decideReversal(p,request,finalAdmin(p.source().loan()),command,key(),403);
+        Actor groupOnly=actor(new Grant(p.source().loan().group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_APPROVE,Permission.REPAYMENT_REVERSE)));
+        organizationApproval(groupOnly.id());requestReversal(p,groupOnly.session(),0,key(),403);
+        decideReversal(p,request,groupOnly,command,key(),403);
+        reversalUpload(p,request,1,p.admin().session(),png(),key(),403);
+        decideReversal(p,request,p.admin(),command,key(),201);
+    }
+    @Test void reversalRequiresCleanPinnedSupportAndExplicitBankConfirmation() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p);
+        decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of()),key(),400);
+        UUID id=reversalUpload(p,request,1,root,png(),key(),202);
+        read(reversalPath(p)+"/"+request+"/evidence/"+id+"/content",root,409);
+        decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(id)),key(),409);
+        send(post(reversalPath(p)+"/"+request+"/evidence/"+id+"/security-scan"),root,Map.of(),200);
+        mvc.perform(get(reversalPath(p)+"/"+request+"/evidence/"+id+"/content").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(header().string("Cache-Control","no-store"));
+        var command=reversalDecision("APPROVED",1,List.of(id));command.put("bankReversalConfirmed",false);decideReversal(p,request,p.admin(),command,key(),409);
+        command.put("bankReversalConfirmed",true);decideReversal(p,request,p.admin(),command,key(),201);
+    }
+    @Test void rejectedOrTamperedReversalEvidenceCannotRestoreBalances() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p);
+        UUID rejected=reversalUpload(p,request,1,root,marked("MALWARE_TEST_MARKER"),key(),202);
+        var scan=send(post(reversalPath(p)+"/"+request+"/evidence/"+rejected+"/security-scan"),root,Map.of(),200);assertEquals("REJECTED",field(scan,"$.status"));
+        decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(rejected)),key(),409);
+        UUID clean=cleanReversal(p,request,1);Files.writeString(FILES.resolve(clean+".blob"),"tampered supporting document");
+        decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(clean)),key(),409);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversals WHERE original_batch_id=?",Integer.class,p.batch()));
+        assertEquals("0.10",jdbc.queryForObject("SELECT sum(amount)::text FROM effective_repayment_allocations WHERE loan_id=?",String.class,p.source().loan().id()));
+    }
+    @Test void rejectedReversalLeavesPostingAndAllowsANewRetainedRequest() throws Exception {
+        var p=postedFixture(false);UUID first=requestReversal(p);
+        decideReversal(p,first,p.admin(),reversalDecision("REJECTED",1,List.of()),key(),201);
+        read(reversalPath(p)+"/"+first+"/ledger",root,404);reversalUpload(p,first,1,root,png(),key(),409);
+        requestReversal(p,root,0,key(),409);
+        UUID next=UUID.fromString(field(requestReversal(p,root,1,key(),201),"$.requestId"));UUID proof=cleanReversal(p,next,2);
+        decideReversal(p,next,p.admin(),reversalDecision("APPROVED",2,List.of(proof)),key(),201);
+        mvc.perform(get(reversalPath(p)+"?size=1").secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.items[0].revision").value(2));
+        mvc.perform(get(reversalPath(p)+"/"+first).secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+    }
+    @Test void reversalIsIdempotentButReplayRechecksCurrentAuthority() throws Exception {
+        var p=postedFixture(false);String requestKey=key();var requested=requestReversal(p,root,0,requestKey,201);
+        assertEquals(body(requested),body(requestReversal(p,root,0,requestKey,201)));UUID request=UUID.fromString(field(requested,"$.requestId"));
+        UUID proof=cleanReversal(p,request,1);String decisionKey=key();var command=reversalDecision("APPROVED",1,List.of(proof));
+        var decided=decideReversal(p,request,p.admin(),command,decisionKey,201);assertEquals(body(decided),body(decideReversal(p,request,p.admin(),command,decisionKey,201)));
+        requestReversal(p,root,1,key(),409);
+        command.put("reason","Different payload");decideReversal(p,request,p.admin(),command,decisionKey,409);command.put("reason","Independent Admin checked bank correction and evidence");
+        jdbc.update("UPDATE user_organization_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",p.admin().id());
+        decideReversal(p,request,p.admin(),command,decisionKey,403);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversals WHERE original_batch_id=?",Integer.class,p.batch()));
+    }
+    @Test void reversalRequestsAndSupportingEvidenceStayWithinTheirSourceScope() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);Actor outsider=reversalAdmin(loan());
+        requestReversal(p,outsider.session(),0,key(),404);read(reversalPath(p),outsider.session(),404);read(reversalPath(p)+"/"+request,outsider.session(),404);
+        read(reversalPath(p)+"/"+request+"/evidence",outsider.session(),404);read(reversalPath(p)+"/"+request+"/evidence/"+proof+"/content",outsider.session(),404);
+        decideReversal(p,request,outsider,reversalDecision("APPROVED",1,List.of(proof)),key(),404);
+        var other=postedFixture(false);UUID otherRequest=requestReversal(other),otherProof=cleanReversal(other,otherRequest,1);
+        read(reversalPath(other)+"/"+request,root,404);
+        decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(otherProof)),key(),404);
+    }
+    @Test void reversalRequestRaceCreatesOnlyOnePendingRequest() throws Exception {
+        var p=postedFixture(false);String payload=json.writeValueAsString(reversalBody(p,0)),token=csrf(root);var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->raw(reversalPath(p),key(),token,payload).getResponse().getStatus());var b=pool.submit(()->raw(reversalPath(p),key(),token,payload).getResponse().getStatus());
+            assertEquals(Set.of(201,409),Set.of(a.get(),b.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM payment_reversal_requests WHERE original_batch_id=?",Integer.class,p.batch()));
+    }
+    @Test void reversalApprovalRacePostsOnlyOneCompensation() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);Actor second=reversalAdmin(p.source().loan());
+        String payload=json.writeValueAsString(reversalDecision("APPROVED",1,List.of(proof))),token1=csrf(p.admin().session()),token2=csrf(second.session());var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->rawReversalDecision(p,request,p.admin().session(),token1,payload));var b=pool.submit(()->rawReversalDecision(p,request,second.session(),token2,payload));
+            assertEquals(Set.of(201,409),Set.of(a.get(),b.get()));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversals WHERE original_batch_id=?",Integer.class,p.batch()));
+    }
+    private int rawReversalDecision(PostedFixture p,UUID request,MockHttpSession actor,String token,String payload) throws Exception {
+        return mvc.perform(post(reversalPath(p)+"/"+request+"/decisions").secure(true).session(actor).header("X-CSRF-TOKEN",token)
+                .header("Idempotency-Key",key()).contentType("application/json").content(payload)).andReturn().getResponse().getStatus();
+    }
+    @Test void reversalRestoresAvailableScheduleAmountForANewApprovedClaim() throws Exception {
+        var p=postedFixture(false);var next=anotherVerified(p.source());var body=allocation(next);body.put("lines",List.of(Map.of("installmentId",next.first(),"amount","0.20")));body.put("unappliedAmount","0.10");
+        UUID plan=UUID.fromString(field(prepare(next,root,body,key(),201),"$.planId"));finalDecision(next,p.admin(),finalCommand(plan,"APPROVED",1),key(),409);
+        UUID request=requestReversal(p),proof=cleanReversal(p,request,1);decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),201);
+        finalDecision(next,p.admin(),finalCommand(plan,"APPROVED",1),key(),201);
+        mvc.perform(get("/api/v1/loans/"+p.source().loan().id()+"/financial-summary").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.postedReceiptTotal").value("0.60")).andExpect(jsonPath("$.reversedReceiptTotal").value("0.30"))
+                .andExpect(jsonPath("$.netReceiptTotal").value("0.30")).andExpect(jsonPath("$.appliedTotal").value("0.20"))
+                .andExpect(jsonPath("$.unappliedTotal").value("0.10")).andExpect(jsonPath("$.scheduledUnpaidTotal").value("0.50"));
+    }
+    @Test void reversalOfEntirelyUnappliedReceiptDoesNotInventAllocationCompensation() throws Exception {
+        var p=postedFixture(true);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);
+        var result=decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),201);UUID counter=UUID.fromString(field(result,"$.reversalBatchId"));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversal_entries WHERE reversal_id=?",Integer.class,counter));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_allocation_reversals WHERE reversal_id=?",Integer.class,counter));
+        mvc.perform(get("/api/v1/loans/"+p.source().loan().id()+"/financial-summary").secure(true).session(root)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unappliedTotal").value("0.00")).andExpect(jsonPath("$.scheduledUnpaidTotal").value("0.70"));
+    }
+    @Test void closedLoanBlocksReversalPostingButStillAllowsIndependentRejection() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);
+        jdbc.update("UPDATE shg_loans SET status='CLOSED',version=version+1 WHERE id=?",p.source().loan().id());
+        requestReversal(p,root,1,key(),409);decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),409);
+        decideReversal(p,request,p.admin(),reversalDecision("REJECTED",1,List.of()),key(),201);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversals WHERE original_batch_id=?",Integer.class,p.batch()));
+    }
+    @Test void reversalSupportingUploadRollsBackMetadataAndBlobWhenAuditFails() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p);long before=fileCount();rejectAudit("REVERSAL_EVIDENCE_UPLOADED");
+        try { reversalUpload(p,request,1,root,png(),key(),500); } finally { restoreAudit(); }
+        assertEquals(before,fileCount());assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_reversal_evidence WHERE request_id=?",Integer.class,request));
+    }
+    @Test void reversalScanReauthorizesAfterNetworkIo() throws Exception {
+        var p=postedFixture(false);Actor owner=reversalAdmin(p.source().loan());UUID request=UUID.fromString(field(requestReversal(p,owner.session(),0,key(),201),"$.requestId"));
+        UUID id=reversalUpload(p,request,1,owner.session(),png(),key(),202);
+        SCAN_HOOK.set(()->jdbc.update("UPDATE user_organization_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",owner.id()));
+        try { send(post(reversalPath(p)+"/"+request+"/evidence/"+id+"/security-scan"),owner.session(),Map.of(),403); } finally { SCAN_HOOK.set(null); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_reversal_evidence_scans WHERE evidence_id=?",Integer.class,id));
+    }
+    @Test void reversalAuditFailureRollsBackDecisionCounterEntriesAndNetBalance() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);String requestKey=key();rejectAudit("PAYMENT_REVERSAL_APPROVED");
+        try { decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),requestKey,500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM payment_reversal_decisions WHERE request_id=?",Integer.class,request));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversals WHERE original_batch_id=?",Integer.class,p.batch()));
+        assertEquals("0.10",jdbc.queryForObject("SELECT sum(amount)::text FROM effective_repayment_allocations WHERE loan_id=?",String.class,p.source().loan().id()));
+        decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),requestKey,201);
+    }
+    @Test void reversalSnapshotsAreImmutableAndIncompleteCompensationCannotCommit() throws Exception {
+        var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE payment_reversal_requests SET reason='overwrite' WHERE id=?",request));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM payment_reversal_evidence WHERE id=?",proof));
+        assertThrows(DataAccessException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            UUID decision=UUID.randomUUID(),counter=UUID.randomUUID();
+            jdbc.update("INSERT INTO payment_reversal_decisions(id,request_id,verdict,bank_reversal_confirmed,reason,decided_by,decided_at) VALUES (?,?,'APPROVED',true,'Incomplete direct SQL compensation',?,CURRENT_TIMESTAMP)",decision,request,p.admin().id());
+            jdbc.update("INSERT INTO payment_reversal_decision_evidence(decision_id,request_id,evidence_id,sha256) SELECT ?,?,id,sha256 FROM payment_reversal_evidence WHERE id=?",decision,request,proof);
+            jdbc.update("INSERT INTO financial_ledger_reversals(id,decision_id,request_id,original_batch_id,loan_id,amount,posted_by,posted_at) SELECT ?,id,request_id,?,?,0.30,decided_by,decided_at FROM payment_reversal_decisions WHERE id=?",counter,p.batch(),p.source().loan().id(),decision);
+        }));
+        var result=decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),201);UUID counter=UUID.fromString(field(result,"$.reversalBatchId"));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE financial_ledger_reversal_entries SET amount=0.01 WHERE reversal_id=?",counter));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM repayment_allocation_reversals WHERE reversal_id=?",counter));
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE payment_reversal_decisions SET reason='edited' WHERE request_id=?",request));
+        reversalUpload(p,request,1,root,png(),key(),409);
     }
     private Actor reviewer(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY))); }
     private UUID clean(Draft draft) throws Exception {

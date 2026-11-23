@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController @RequestMapping("/api/v1")
 public class SubmissionController {
-    public enum Status { SUBMITTED,VERIFIED,RETURNED_FOR_CORRECTION,REJECTED,APPROVED }
+    public enum Status { SUBMITTED,VERIFIED,RETURNED_FOR_CORRECTION,REJECTED,APPROVED,REVERSED }
     public record Submit(@NotNull @Min(0) Long expectedVersion,@NotEmpty @Size(max=10) List<@NotNull UUID> evidenceIds,
                          @NotBlank @Size(max=1000) String reason) { }
     private final SubmissionService submissions;

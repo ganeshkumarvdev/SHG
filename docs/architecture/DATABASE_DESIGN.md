@@ -1,5 +1,7 @@
 # PostgreSQL database design
 
+V12 adds immutable reversal requests, decisions, evidence/scans/pins and compensating ledger/allocation records. Unique original-batch/entry/allocation links, same-loan amount FKs, independent authority/evidence guards, insertion windows and deferred exact/balanced reconciliation protect reversal. `effective_repayment_allocations` excludes exactly compensated originals; both future posting caps and projections use it. Original source status/financial records remain unchanged. [Exact V12 schema behavior](../../backend/PAYMENT_REVERSALS.md).
+
 V11 adds immutable final decisions, official repayment allocations and receipt-control ledger batches/entries. Composite source/plan/loan FKs, source uniqueness, cumulative installment locking/limits, transaction-only insertion windows, account/side constraints and deferred exact/balanced posting checks protect financial consistency. Final decision and parent workflow must agree at commit; APPROVED is terminal. Negative decisions cannot post. No existing migration is rewritten. [Exact V11 invariants](../../backend/PAYMENT_POSTING.md).
 
 V10 adds append-only allocation-plan headers and lines, with same-source/loan/schedule composite FKs, unique revision/selection keys, positive verification pins, approved MANUAL source window, deferred amount/ceiling/advance checks and creation-transaction-only line insertion. Amounts remain NUMERIC(19,2); no ledger or official allocation table exists yet. [Exact V10 database and transaction contract](../../backend/ALLOCATION_PLANS.md).

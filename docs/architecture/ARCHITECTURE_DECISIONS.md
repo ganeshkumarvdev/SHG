@@ -1,5 +1,9 @@
 # Architecture decisions and client validation register
 
+## V12 — Evidence-backed dual-Admin full reversal (2026-11-23)
+
+Implement [exact compensating reversal](../../backend/PAYMENT_REVERSALS.md), preserving the original approved event and exposing effective REVERSED state. Separate reversal capability from approval, require both at organization scope, require different requester/decider and clean supporting documents. Reuse private blob/scanner behavior through an attachment contract; scan outside transactions and reauthorize afterward. Full original receipt/allocations only; no arbitrary partial amounts. Net projections and future posting caps exclude compensated allocations. Block settled/closed loans until a reopening design exists. Actual bank import/matching remains the next increment and needs a concrete lender format or agreed schema.
+
 ## V11 — Independent Admin final review and receipt-control posting (2026-11-23)
 
 Implement [final decisions and posting](../../backend/PAYMENT_POSTING.md) with organization-only approval authority and scoped data visibility, excluding all facts/allocation contributors and current verifier. Exact source plan, official allocations, a balanced internal receipt/application/unapplied ledger, APPROVED status, audit and idempotency must commit together. Do not invent lender GL accounts or interest/principal splits. Schedule-minus-posted-allocation projections explicitly remain unreconciled and are not outstanding principal. Negative decisions enable audited correction/rejection without posting. No approved rows are mutable; reversals, reconciliation, unapplied disposition and cross-claim duplicate tooling are later increments.

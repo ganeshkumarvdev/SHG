@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController @RequestMapping("/api/v1")
 public class LedgerController {
     public record Entry(UUID id,String side,String account,UUID installmentId,MoneyAmount amount) { }
-    public record Batch(UUID id,UUID approvalId,UUID loanId,String currency,MoneyAmount receiptAmount,UUID postedBy,Instant postedAt,List<Entry> entries) { }
+    public record Batch(UUID id,UUID approvalId,UUID loanId,String currency,MoneyAmount receiptAmount,UUID postedBy,Instant postedAt,List<Entry> entries,String financialEffect,UUID reversalBatchId) { }
     public record Summary(UUID loanId,UUID scheduleVersionId,String scheduledTotal,String postedReceiptTotal,String appliedTotal,String unappliedTotal,
-                          String scheduledUnpaidTotal,LocalDate asOfDate,String balanceBasis,boolean bankReconciled) { }
+                          String scheduledUnpaidTotal,LocalDate asOfDate,String balanceBasis,boolean bankReconciled,String reversedReceiptTotal,String netReceiptTotal) { }
     public record Installment(UUID id,int installmentNumber,LocalDate dueDate,MoneyAmount scheduledTotal,MoneyAmount appliedAmount,MoneyAmount unpaidAmount,String state) { }
     private final LedgerService service;
     public LedgerController(LedgerService service) { this.service=service; }
