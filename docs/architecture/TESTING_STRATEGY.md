@@ -1,3 +1,7 @@
+V15 reminder coverage includes quiet-hour boundaries, midnight crossing, timing validation, configured delivery, cooldown, current recipient scope, ownership, acknowledgement, stale policy rejection, audit rollback and non-posting invariants. See [validation evidence](../../backend/VALIDATION.md).
+
+V14 coverage adds loan-scoped follow-up records, retained revisions, non-posting contact observations, current staff eligibility, expired assignments, cross-loan retry isolation, stale-version rejection, idempotent replay and audit rollback. Docker smoke exercises follow-up creation/history with unchanged financial summary. See [validation evidence](../../backend/VALIDATION.md).
+
 # Testing strategy
 
 Latest V13 result: **201 tests pass (38 unit/MVC + 163 PostgreSQL-backed), zero failures/errors/skips**, Java 17 `verify`. Seven CSV parser and sixteen reconciliation workflow scenarios cover input bounds/encoding/quotes/facts, exact immutable import/overlap provenance, independent scope/amount/kind matching, retained withdrawals, retry revocation, active-event races, original/reversal history, timing and rollback/database guards. Source-record API ordering is verified. V1–V13 upgrade passes. Docker HTTPS smoke passes real normalized CSV import/read projections and runtime SELECT-only view privileges while preserving existing financial/security gates; no ledger or balance certification is inferred. [Evidence and remaining acceptance limits](../../backend/VALIDATION.md).

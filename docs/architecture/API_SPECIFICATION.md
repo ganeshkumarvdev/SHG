@@ -1,3 +1,7 @@
+V15 installment reminder policy/run, personal inbox, read acknowledgement and notification-summary APIs are documented in [NOTIFICATIONS.md](../../backend/NOTIFICATIONS.md). Delivery is explicit and audited; scheduled workers remain pending.
+
+Current implementation addition: loan follow-up create/latest-list and retained revision APIs are documented in [FOLLOWUPS.md](../../backend/FOLLOWUPS.md). All contact reads/writes require scoped FOLLOWUP_RECORD and LOAN_VIEW. No financial posting occurs.
+
 # REST API specification proposal
 
 V13 implements [normalized bank-payment CSV preview/import, independent matching, retained unlinks and unmatched/timing summaries](../../backend/BANK_RECONCILIATION.md). Reads require scoped reconciliation/loan/payment view; commands additionally require organization reconciliation management. Matching is one-to-one, exact amount/currency/loan/kind and separate from original import. No reconciliation route writes the financial ledger or certifies a bank closing/principal balance. Native bank formats need explicit adapters.

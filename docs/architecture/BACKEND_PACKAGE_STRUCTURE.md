@@ -1,3 +1,7 @@
+V15 adds `org.shg.notifications` with API, domain timing, transactional service and JDBC repository packages. Ledger and role contracts provide outstanding-installment candidates and eligible-recipient checks. See [notification contract](../../backend/NOTIFICATIONS.md).
+
+Current implementation addition: `org.shg.followups` contains API DTOs/controllers, transactional services and JDBC repositories; loan and role module contracts resolve loan scope and eligible staff. See [follow-up contract](../../backend/FOLLOWUPS.md).
+
 # Backend package structure
 
 V13 adds `reconciliation.api/domain/service/repository`: bounded standard-library CSV parsing, retained imports/occurrences, independent match/unlink commands and period read models. Published `LoanReconciliationDirectory` authorizes approved loan context; `LedgerReconciliationDirectory` exposes original/compensating events and candidates. Reconciliation imports no other module's repository and never calls financial posting. [Exact V13 contract](../../backend/BANK_RECONCILIATION.md).

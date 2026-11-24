@@ -1,3 +1,7 @@
+V15 adds append-only loan reminder policy revisions, reminder run history, recipient-owned in-app delivery snapshots and read acknowledgements. Composite foreign keys bind loan/recipient/instalment identity. See [notification contract](../../backend/NOTIFICATIONS.md).
+
+Current implementation addition: V14 adds immutable loan_followups revisions, loan-derived group identity, assigned staff references, contact/next-contact dates and non-posting no-payment observations. See [follow-up contract](../../backend/FOLLOWUPS.md).
+
 # PostgreSQL database design
 
 V13 adds immutable bank import bytes/hash/metadata, canonical transaction facts, every import occurrence, match revisions and unlink events. Unique loan/transaction IDs and file hashes, exact loan/kind/amount/currency FKs, creation-transaction windows and deferred completeness checks preserve provenance. Locked independent match guards enforce one active bank-row/event association while retaining withdrawn history. New read views receive SELECT-only runtime grants. No ledger/approval/allocation rows are mutated. [V13 schema contract](../../backend/BANK_RECONCILIATION.md).

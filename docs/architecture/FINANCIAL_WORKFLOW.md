@@ -1,3 +1,5 @@
+Current implementation addition: follow-up contact observations and missing-payment reports are retained through V14 revisions. They do not create payments or alter official ledger/due calculations. See [follow-up contract](../../backend/FOLLOWUPS.md).
+
 # Financial workflow and invariants
 
 V13 adds [bank-statement payment matching](../../backend/BANK_RECONCILIATION.md): strict normalized CSV staging, exact overlap/conflict checks, independent Admin association to original/compensating events and retained withdrawals. Imports/matches never post money or alter balances. Summaries expose unmatched items, booking-versus-internal-date timing differences and payment-only coverage, with bankBalanceCertified=false. Full closing/principal balance review and lender-specific adapters remain separate gates before formal closure.

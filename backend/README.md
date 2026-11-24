@@ -1,3 +1,7 @@
+V15 adds configurable in-app installment reminders, private notification inbox/read acknowledgements and an unread notification dashboard count. See [NOTIFICATIONS.md](NOTIFICATIONS.md) for authorization, timing, snapshot semantics and remaining automation work.
+
+Loan-linked follow-up records are now available with scoped staff assignment, retained corrections and non-posting missing-payment observations. See [FOLLOWUPS.md](FOLLOWUPS.md). Migration level: V14.
+
 # SHG backend foundation
 
 Java **17**, Spring Boot **4.1.2**, Framework/Security **7**, and Boot-managed **JUnit 6**. The included Maven Wrapper pins Maven **3.9.12**. The `org.shg` group/package is provisional until the organization confirms its reverse-domain namespace.

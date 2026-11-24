@@ -88,7 +88,7 @@ def main() -> None:
         if sql("SELECT count(*) FROM users") != "0":
             raise AssertionError("Normal migration/startup unexpectedly created a login account")
         compose("run", "--rm", "--no-deps", "bootstrap", "--spring.main.web-application-type=none", "--shg.bootstrap.enabled=true",
-                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW")
+                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW,FOLLOWUP_RECORD,REMINDER_SEND")
         password = (directory / "bootstrap_password").read_text(encoding="ascii")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": password},
                 {"X-CSRF-TOKEN": csrf["token"], "Forwarded": "for=203.0.113.1;proto=http",
@@ -161,6 +161,32 @@ def main() -> None:
                                     {"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16)}, expected=403)
         if reverse_denied.get("code") != "ACCESS_DENIED":
             raise AssertionError("Reversal request did not enforce explicit organization authority")
+        followup = create(loan_path + "/followups", {"expectedRevision": 0,
+                          "assignedUserId": sql("SELECT id FROM users WHERE active AND NOT must_change_password LIMIT 1"),
+                          "followupDate": today, "method": "Telephone", "outcome": "No payment reported",
+                          "remarks": "Synthetic contact observation", "noPaymentReported": True, "reason": "Smoke follow-up"})
+        contacts, _ = request(loan_path + "/followups/" + followup["id"] + "/revisions")
+        unchanged, _ = request(loan_path + "/financial-summary")
+        if contacts["totalElements"] != 1 or unchanged != finance:
+            raise AssertionError("Follow-up history missing or contact changed financial summary")
+        policy = create(loan_path + "/reminder-policies", {"expectedRevision": 0, "enabled": True,
+                         "intervalHours": 24, "upcomingDays": 0, "reason": "Synthetic reminder policy"})
+        recipient = sql("SELECT id FROM users WHERE active AND NOT must_change_password LIMIT 1")
+        reminder = create(loan_path + "/reminder-runs", {"expectedPolicyRevision": policy["revision"],
+                          "recipientId": recipient, "reason": "Synthetic reminder delivery"})
+        inbox, _ = request("/api/v1/notifications?unreadOnly=true")
+        if reminder["deliveredCount"] != 1 or inbox["totalElements"] != 1 or inbox["items"][0]["kind"] != "DUE":
+            raise AssertionError("In-app installment reminder was not delivered")
+        repeat = create(loan_path + "/reminder-runs", {"expectedPolicyRevision": policy["revision"],
+                        "recipientId": recipient, "reason": "Synthetic cooldown check"})
+        if repeat["deliveredCount"] != 0:
+            raise AssertionError("Reminder repeat interval was ignored")
+        request("/api/v1/notifications/" + inbox["items"][0]["id"] + "/read", "POST",
+                headers={"X-CSRF-TOKEN": csrf["token"], "Idempotency-Key": secrets.token_hex(16)})
+        dashboard, _ = request("/api/v1/dashboard/notification-summary")
+        unchanged, _ = request(loan_path + "/financial-summary")
+        if dashboard["unreadNotifications"] != 0 or unchanged != finance:
+            raise AssertionError("Notification acknowledgement or non-posting boundary failed")
         csv_header = "transaction_id,booking_date,value_date,kind,amount,currency,reference"
         template, _ = request(loan_path + "/bank-statement-template")
         if template.decode("utf-8").strip() != csv_header:
@@ -219,8 +245,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "13":
-            raise AssertionError("Migration level differs from the reviewed V1-V13 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "15":
+            raise AssertionError("Migration level differs from the reviewed V1-V15 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -244,7 +270,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V13 migrations, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V15 migrations, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

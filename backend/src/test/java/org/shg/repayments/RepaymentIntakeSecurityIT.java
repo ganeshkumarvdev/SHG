@@ -65,13 +65,119 @@ class RepaymentIntakeSecurityIT {
     record Draft(UUID id,UUID revision,long version) { }
     record Actor(UUID id,MockHttpSession session) { }
     record Grant(UUID group,Set<Permission> permissions) { }
+    private Map<String,Object> reminderPolicy(int revision,boolean enabled,int days) {
+        return Map.of("expectedRevision",revision,"enabled",enabled,"intervalHours",24,"upcomingDays",days,"reason","Configure synthetic in-app reminders");
+    }
+    private Map<String,Object> reminderRun(UUID recipient,int revision) {
+        return Map.of("expectedPolicyRevision",revision,"recipientId",recipient,"reason","Deliver synthetic installment reminders");
+    }
+    @Test void remindersRespectCooldownAndRecipientOwnershipWithoutPostingMoney() throws Exception {
+        var f=allocationFixture();String base=bankPath(f.loan());
+        var recipient=actor(new Grant(f.loan().group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        long before=jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class);
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,31),201);
+        String runKey=key();var command=reminderRun(recipient.id(),1);
+        var run=send(post(base+"/reminder-runs").header("Idempotency-Key",runKey),root,command,201);
+        assertEquals(2,((Number)JsonPath.read(body(run),"$.deliveredCount")).intValue());
+        assertEquals(body(run),body(send(post(base+"/reminder-runs").header("Idempotency-Key",runKey),root,command,201)));
+        var repeated=send(post(base+"/reminder-runs").header("Idempotency-Key",key()),root,command,201);
+        assertEquals("NO_ELIGIBLE_ITEMS",field(repeated,"$.status"));
+        var inbox=read("/api/v1/notifications",recipient.session(),200);
+        assertEquals(2,((Number)JsonPath.read(body(inbox),"$.totalElements")).intValue());
+        String notification=field(inbox,"$.items[0].id");
+        mvc.perform(get("/api/v1/dashboard/notification-summary").secure(true).session(recipient.session())).andExpect(status().isOk()).andExpect(jsonPath("$.unreadNotifications").value(2));
+        mvc.perform(post("/api/v1/notifications/"+notification+"/read").secure(true).session(root).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).header("Idempotency-Key",key())).andExpect(status().isNotFound());
+        for(int i=0;i<2;i++) { mvc.perform(post("/api/v1/notifications/"+notification+"/read").secure(true).session(recipient.session()).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).header("Idempotency-Key",key())).andExpect(status().isOk()); }
+        mvc.perform(get("/api/v1/notifications?unreadOnly=true").secure(true).session(recipient.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class));
+        jdbc.update("UPDATE user_roles SET revoked_at=now() WHERE user_id=?",recipient.id());
+        mvc.perform(get("/api/v1/notifications").secure(true).session(recipient.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(post("/api/v1/notifications/"+notification+"/read").secure(true).session(recipient.session()).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).header("Idempotency-Key",key())).andExpect(status().isNotFound());
+    }
+    @Test void reminderPoliciesRequireAuthorityScopeAndFreshVersions() throws Exception {
+        var f=allocationFixture();var other=loan();String base=bankPath(f.loan());
+        var groupOnly=actor(new Grant(f.loan().group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.REMINDER_SEND)));
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),groupOnly.session(),reminderPolicy(0,true,0),403);
+        send(post(base+"/reminder-runs").header("Idempotency-Key",key()),root,reminderRun(rootId,1),409);
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,false,0),201);
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,0),409);
+        var disabled=send(post(base+"/reminder-runs").header("Idempotency-Key",key()),root,reminderRun(rootId,1),201);
+        assertEquals("DISABLED",field(disabled,"$.status"));
+        var outsider=actor(new Grant(other.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        send(post(base+"/reminder-runs").header("Idempotency-Key",key()),root,reminderRun(outsider.id(),1),409);
+        var bad=new HashMap<String,Object>(reminderPolicy(1,true,0));bad.put("quietStart","22:00");
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,bad,400);
+        rejectAudit("REMINDER_POLICY_CONFIGURED");
+        try { send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(1,true,0),500); } finally { restoreAudit(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM loan_reminder_policies WHERE loan_id=?",Integer.class,f.loan().id()));
+    }
+    @Test void reminderDeliveryAuditFailureRollsBackRunAndInbox() throws Exception {
+        var f=allocationFixture();String base=bankPath(f.loan());
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,0),201);
+        rejectAudit("REMINDERS_RUN");
+        try { send(post(base+"/reminder-runs").header("Idempotency-Key",key()),root,reminderRun(rootId,1),500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM reminder_runs WHERE loan_id=?",Integer.class,f.loan().id()));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM in_app_notifications WHERE loan_id=?",Integer.class,f.loan().id()));
+        var run=send(post(base+"/reminder-runs").header("Idempotency-Key",key()),root,reminderRun(rootId,1),201);
+        assertEquals(1,((Number)JsonPath.read(body(run),"$.deliveredCount")).intValue());
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM in_app_notifications WHERE loan_id=?",f.loan().id()));
+    }
+    private Map<String,Object> followupBody(UUID staff,int revision) {
+        return Map.of("expectedRevision",revision,"assignedUserId",staff,"followupDate",today.toString(),
+                "method","Telephone","outcome","No payment reported","remarks","Contact observation only",
+                "nextFollowupDate",today.plusDays(2).toString(),"noPaymentReported",true,"reason","Record contact");
+    }
+    @Test void followupsRetainCorrectionsAndNeverPostPayments() throws Exception {
+        var loan=loan();var staff=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.FOLLOWUP_RECORD)));
+        String path=bankPath(loan)+"/followups",requestKey=key();var command=followupBody(staff.id(),0);
+        long before=jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class);
+        var saved=send(post(path).header("Idempotency-Key",requestKey),staff.session(),command,201);
+        UUID id=UUID.fromString(field(saved,"$.id"));
+        assertEquals(body(saved),body(send(post(path).header("Idempotency-Key",requestKey),staff.session(),command,201)));
+        send(post(path+"/"+id+"/revisions").header("Idempotency-Key",key()),staff.session(),followupBody(staff.id(),1),201);
+        send(post(path+"/"+id+"/revisions").header("Idempotency-Key",key()),staff.session(),followupBody(staff.id(),1),409);
+        mvc.perform(get(path).secure(true).session(staff.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].revision").value(2));
+        mvc.perform(get(path+"/"+id+"/revisions").secure(true).session(staff.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM loan_followups WHERE id=?",id));
+    }
+    @Test void followupReplayCannotBorrowAnotherLoanAndExpiredStaffCannotReceiveCorrections() throws Exception {
+        var loan=loan();var other=loan();
+        var staff=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.FOLLOWUP_RECORD)),
+                new Grant(other.group(),Set.of(Permission.LOAN_VIEW,Permission.FOLLOWUP_RECORD)));
+        var assignee=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.FOLLOWUP_RECORD)));
+        String path=bankPath(loan)+"/followups";
+        var created=send(post(path).header("Idempotency-Key",key()),staff.session(),followupBody(assignee.id(),0),201);
+        UUID id=UUID.fromString(field(created,"$.id"));String requestKey=key();var correction=followupBody(assignee.id(),1);
+        send(post(path+"/"+id+"/revisions").header("Idempotency-Key",requestKey),staff.session(),correction,201);
+        send(post(bankPath(other)+"/followups/"+id+"/revisions").header("Idempotency-Key",requestKey),staff.session(),correction,404);
+        jdbc.update("UPDATE user_roles SET revoked_at=now() WHERE user_id=?",assignee.id());
+        send(post(path+"/"+id+"/revisions").header("Idempotency-Key",key()),staff.session(),followupBody(assignee.id(),2),409);
+        mvc.perform(get(path+"/"+id+"/revisions").secure(true).session(staff.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        var viewOnly=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW)));
+        read(path,viewOnly.session(),404);
+    }
+    @Test void followupsEnforceScopeAssigneeDatesAndAuditRollback() throws Exception {
+        var loan=loan();var other=loan();
+        var staff=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.FOLLOWUP_RECORD)));
+        var outsider=actor(new Grant(other.group(),Set.of(Permission.LOAN_VIEW,Permission.FOLLOWUP_RECORD)));
+        String path=bankPath(loan)+"/followups";
+        read(path,outsider.session(),404);
+        send(post(path).header("Idempotency-Key",key()),staff.session(),followupBody(outsider.id(),0),409);
+        var invalid=new HashMap<String,Object>(followupBody(staff.id(),0));invalid.put("followupDate",today.plusDays(1).toString());
+        send(post(path).header("Idempotency-Key",key()),staff.session(),invalid,400);
+        rejectAudit("LOAN_FOLLOWUP_RECORDED");
+        try { send(post(path).header("Idempotency-Key",key()),staff.session(),followupBody(staff.id(),0),500); }
+        finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM loan_followups WHERE loan_id=?",Integer.class,loan.id()));
+    }
     @BeforeEach void setup() throws Exception {
         if(Integer.valueOf(0).equals(jdbc.queryForObject("SELECT count(*) FROM users",Integer.class))) {
             bootstrap.initialize("repayment-admin",TEMP,Set.of(Permission.GEOGRAPHY_MANAGE,Permission.GROUP_CREATE,
                     Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
                     Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT,
                     Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE,Permission.REPAYMENT_REVERSE,
-                    Permission.RECONCILIATION_MANAGE,Permission.RECONCILIATION_VIEW));
+                    Permission.RECONCILIATION_MANAGE,Permission.RECONCILIATION_VIEW,Permission.REMINDER_SEND));
             var session=login("repayment-admin",TEMP);
             send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
         }
