@@ -1,3 +1,5 @@
+V17 adds GET dashboard/operations, reports/loans and reports/payments, plus CSRF-protected POST loan/payment CSV exports. Every result intersects REPORT_VIEW and underlying group/financial scope; exports additionally intersect REPORT_EXPORT. See [operational report contract](../../backend/OPERATIONAL_REPORTS.md).
+
 V16 adds explicit reminder enrolment/history/attempt APIs and payment-reminder-runs; existing personal inbox records can reference a payment submission instead of an installment. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
 
 V15 installment reminder policy/run, personal inbox, read acknowledgement and notification-summary APIs are documented in [NOTIFICATIONS.md](../../backend/NOTIFICATIONS.md). Delivery is explicit and audited; scheduled workers remain pending.

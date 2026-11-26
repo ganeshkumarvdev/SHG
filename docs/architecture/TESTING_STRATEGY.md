@@ -1,3 +1,5 @@
+V17 coverage adds exact approved/net/reversal totals, scope-intersection attacks, unapproved balance nullability, registration/payment date semantics, geographical/staff filtering, overdue boundaries, export capability/audit rollback and CSV injection/escaping/size protections. Docker smoke checks reporting view SELECT-only grants and actual HTTPS export. See [validation evidence](../../backend/VALIDATION.md).
+
 V16 coverage adds concurrent worker processing without a browser identity, retained disable/revision behavior, policy/delegator/recipient revocation, quiet hours, audit rollback/backoff, and independent verification/approval/correction notices. Docker smoke enables the real timer and waits for an explicitly enrolled delivery. See [validation evidence](../../backend/VALIDATION.md).
 
 V15 reminder coverage includes quiet-hour boundaries, midnight crossing, timing validation, configured delivery, cooldown, current recipient scope, ownership, acknowledgement, stale policy rejection, audit rollback and non-posting invariants. See [validation evidence](../../backend/VALIDATION.md).

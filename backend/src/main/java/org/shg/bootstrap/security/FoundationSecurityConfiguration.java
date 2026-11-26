@@ -84,6 +84,8 @@ public class FoundationSecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/notifications", "/api/v1/dashboard/notification-summary").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/dashboard/operations", "/api/v1/reports/loans", "/api/v1/reports/payments").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/reports/loans/exports", "/api/v1/reports/payments/exports").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/notifications/*/read").authenticated()
                 .requestMatchers("/api/v1/auth/me", "/api/v1/auth/password-changes",
                         "/api/v1/users", "/api/v1/users/**", "/api/v1/roles", "/api/v1/roles/**", "/api/v1/permissions",

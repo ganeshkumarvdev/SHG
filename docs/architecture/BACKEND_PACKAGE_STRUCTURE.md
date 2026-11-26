@@ -1,3 +1,5 @@
+V17 adds org.shg.reports API, service, repository and CSV domain packages plus authorization-owned report capability gating. Reports deliberately consume versioned cross-domain read projections; writes remain in source modules. See [report contract](../../backend/OPERATIONAL_REPORTS.md).
+
 V16 adds notification scheduling services/repository/API, authorization-owned delegation revalidation and a submissions-owned payment reminder projection that reuses existing verification/final-approval independence contracts. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
 
 V15 adds `org.shg.notifications` with API, domain timing, transactional service and JDBC repository packages. Ledger and role contracts provide outstanding-installment candidates and eligible-recipient checks. See [notification contract](../../backend/NOTIFICATIONS.md).

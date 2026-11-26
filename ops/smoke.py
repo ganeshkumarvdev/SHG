@@ -88,7 +88,7 @@ def main() -> None:
         if sql("SELECT count(*) FROM users") != "0":
             raise AssertionError("Normal migration/startup unexpectedly created a login account")
         compose("run", "--rm", "--no-deps", "bootstrap", "--spring.main.web-application-type=none", "--shg.bootstrap.enabled=true",
-                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW,FOLLOWUP_RECORD,REMINDER_SEND")
+                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW,FOLLOWUP_RECORD,REMINDER_SEND,GROUP_VIEW,REPORT_VIEW,REPORT_EXPORT")
         password = (directory / "bootstrap_password").read_text(encoding="ascii")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": password},
                 {"X-CSRF-TOKEN": csrf["token"], "Forwarded": "for=203.0.113.1;proto=http",
@@ -198,6 +198,21 @@ def main() -> None:
         unchanged, _ = request(loan_path + "/financial-summary")
         if dashboard["unreadNotifications"] != 0 or unchanged != finance:
             raise AssertionError("Notification acknowledgement or non-posting boundary failed")
+        portfolio, _ = request("/api/v1/dashboard/operations")
+        report, _ = request("/api/v1/reports/loans?size=1")
+        if portfolio["loans"] != 1 or portfolio["approvedScheduledUnpaidTotal"] != "1000.00" or portfolio["bankBalanceCertified"]:
+            raise AssertionError("Operational portfolio financial basis differs from approved schedule")
+        if report["totalElements"] != 1 or report["items"][0]["loanId"] != loan["loanId"]:
+            raise AssertionError("Scoped loan report did not return the synthetic loan")
+        exported, export_headers = request("/api/v1/reports/loans/exports", "POST",
+                                          {"filters": {}, "reason": "Synthetic scoped CSV export"}, {"X-CSRF-TOKEN": csrf["token"]})
+        if loan["loanId"] not in exported.decode("utf-8-sig") or export_headers.get("X-Content-Type-Options") != "nosniff":
+            raise AssertionError("Loan CSV export or download headers failed")
+        if sql("SELECT count(*) FROM audit_logs WHERE action='REPORT_EXPORTED'") != "1":
+            raise AssertionError("CSV export was not audited")
+        for view in ("reporting_loan_facts", "reporting_installment_balances", "reporting_payment_facts"):
+            if sql(f"SELECT has_table_privilege('shg_app','public.{view}','SELECT') AND NOT has_table_privilege('shg_app','public.{view}','INSERT,UPDATE,DELETE')") != "t":
+                raise AssertionError("Reporting view privileges exceed read-only access")
         csv_header = "transaction_id,booking_date,value_date,kind,amount,currency,reference"
         template, _ = request(loan_path + "/bank-statement-template")
         if template.decode("utf-8").strip() != csv_header:
@@ -256,8 +271,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "16":
-            raise AssertionError("Migration level differs from the reviewed V1-V16 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "17":
+            raise AssertionError("Migration level differs from the reviewed V1-V17 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -281,7 +296,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V16 migrations, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V17 migrations, scoped reports/CSV export, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

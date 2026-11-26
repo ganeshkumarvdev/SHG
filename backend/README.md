@@ -1,3 +1,5 @@
+V17 adds a scoped operational dashboard, paged loan/payment reports and audited bounded CSV exports. Financial fields use approved snapshots and net allocations; draft official balances remain unknown. See [OPERATIONAL_REPORTS.md](OPERATIONAL_REPORTS.md).
+
 V16 adds explicit scheduled-delivery enrolments, retained worker outcomes and independent payment verification/approval/correction notices. The worker is disabled by default until infrastructure enablement and scoped Admin enrolment. See [SCHEDULED_REMINDERS.md](SCHEDULED_REMINDERS.md).
 
 V15 adds configurable in-app installment reminders, private notification inbox/read acknowledgements and an unread notification dashboard count. See [NOTIFICATIONS.md](NOTIFICATIONS.md) for authorization, timing, snapshot semantics and remaining automation work.

@@ -67,6 +67,88 @@ class RepaymentIntakeSecurityIT {
     record Draft(UUID id,UUID revision,long version) { }
     record Actor(UUID id,MockHttpSession session) { }
     record Grant(UUID group,Set<Permission> permissions) { }
+    private Actor reportReader(Loan loan,boolean export) throws Exception {
+        var permissions=EnumSet.of(Permission.REPORT_VIEW,Permission.GROUP_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW);
+        if(export) { permissions.add(Permission.REPORT_EXPORT); }return actor(new Grant(loan.group(),permissions));
+    }
+    @Test void operationalReportsMatchNetFinancialProjectionAndCountCurrentWorkflow() throws Exception {
+        var p=postedFixture(false);var loan=p.source().loan();var reader=reportReader(loan,false);
+        var report=read("/api/v1/reports/loans",reader.session(),200);var finance=read(bankPath(loan)+"/financial-summary",root,200);
+        assertEquals(1,((Number)JsonPath.read(body(report),"$.totalElements")).intValue());
+        assertEquals(field(finance,"$.scheduledUnpaidTotal"),field(report,"$.items[0].scheduledUnpaidTotal"));
+        assertEquals("0.10",field(report,"$.items[0].appliedTotal"));assertEquals("0.30",field(report,"$.items[0].netPostedReceiptTotal"));
+        assertEquals(Boolean.FALSE,JsonPath.read(body(report),"$.items[0].bankBalanceCertified"));
+        var summary=read("/api/v1/dashboard/operations",reader.session(),200);
+        assertEquals("0.60",field(summary,"$.approvedScheduledUnpaidTotal"));assertEquals(1,((Number)JsonPath.read(body(summary),"$.groups")).intValue());
+        assertEquals(0,((Number)JsonPath.read(body(summary),"$.pendingApproval")).intValue());
+        var payment=read("/api/v1/reports/payments?paymentStatus=APPROVED",reader.session(),200);
+        assertEquals(Boolean.TRUE,JsonPath.read(body(payment),"$.items[0].currentlyEffectivePosted"));
+        UUID request=requestReversal(p),proof=cleanReversal(p,request,1);decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),201);
+        var reversed=read("/api/v1/reports/loans",reader.session(),200);
+        assertEquals("0.70",field(reversed,"$.items[0].scheduledUnpaidTotal"));assertEquals("0.00",field(reversed,"$.items[0].netPostedReceiptTotal"));
+        var history=read("/api/v1/reports/payments?paymentStatus=REVERSED",reader.session(),200);
+        assertEquals(Boolean.FALSE,JsonPath.read(body(history),"$.items[0].currentlyEffectivePosted"));
+    }
+    @Test void operationalReportScopesCannotBorrowPermissionsFromAnotherGroup() throws Exception {
+        var one=allocationFixture();var two=allocationFixture();
+        var split=actor(new Grant(one.loan().group(),Set.of(Permission.REPORT_VIEW)),new Grant(two.loan().group(),Set.of(Permission.GROUP_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        mvc.perform(get("/api/v1/reports/loans").secure(true).session(split.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        var reader=reportReader(one.loan(),false);
+        mvc.perform(get("/api/v1/reports/payments?groupId="+two.loan().group()).secure(true).session(reader.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        var financialOnly=actor(new Grant(one.loan().group(),Set.of(Permission.GROUP_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        read("/api/v1/dashboard/operations",financialOnly.session(),403);
+        jdbc.update("UPDATE user_roles SET revoked_at=now() WHERE user_id=?",reader.id());read("/api/v1/reports/loans",reader.session(),403);
+    }
+    @Test void draftLoansExposeUnknownApprovedAmountsAndStillAppearInWorkflowCounts() throws Exception {
+        var loan=loan();var reader=reportReader(loan,false);var draft=draft(loan,root);UUID proof=clean(draft);submit(draft,List.of(proof),key(),201);
+        var list=read("/api/v1/reports/loans?loanStatus=DRAFT",reader.session(),200);
+        assertEquals(Boolean.FALSE,JsonPath.read(body(list),"$.items[0].approvedSchedule"));
+        assertNull(JsonPath.read(body(list),"$.items[0].scheduledUnpaidTotal"));assertNull(JsonPath.read(body(list),"$.items[0].sanctionedAmount"));
+        var summary=read("/api/v1/dashboard/operations",reader.session(),200);
+        assertEquals(1,((Number)JsonPath.read(body(summary),"$.loansWithoutApprovedSchedule")).intValue());
+        assertEquals(1,((Number)JsonPath.read(body(summary),"$.pendingVerification")).intValue());
+        assertEquals("0.00",field(summary,"$.approvedScheduledUnpaidTotal"));
+        mvc.perform(get("/api/v1/reports/loans?overdueOnly=true").secure(true).session(reader.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+    @Test void operationalFiltersHandleGeographyStaffDatesAndStrictOverdueBoundary() throws Exception {
+        var f=allocationFixture(today.minusDays(1));var reader=reportReader(f.loan(),false);
+        UUID village=jdbc.queryForObject("SELECT village_id FROM shg_groups WHERE id=?",UUID.class,f.loan().group());
+        mvc.perform(get("/api/v1/reports/loans?geographyId="+village+"&overdueOnly=true&from="+today+"&to="+today).secure(true).session(reader.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].overdueScheduledTotal").value("0.20"));
+        mvc.perform(get("/api/v1/reports/loans?geographyId="+UUID.randomUUID()).secure(true).session(reader.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        UUID assignment=UUID.randomUUID(),role=jdbc.queryForObject("SELECT id FROM roles WHERE code='ASSISTANT'",UUID.class);Timestamp from=Timestamp.from(Instant.now().minusSeconds(60));
+        jdbc.update("INSERT INTO user_roles(id,user_id,role_id,valid_from,granted_by) VALUES (?,?,?,?,?)",assignment,reader.id(),role,from,rootId);
+        jdbc.update("INSERT INTO user_group_assignments(id,user_role_id,group_id,valid_from,granted_by) VALUES (?,?,?,?,?)",UUID.randomUUID(),assignment,f.loan().group(),from,rootId);
+        mvc.perform(get("/api/v1/reports/loans?assignedUserId="+reader.id()).secure(true).session(reader.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        jdbc.update("UPDATE user_roles SET revoked_at=now() WHERE id=?",assignment);
+        mvc.perform(get("/api/v1/reports/loans?assignedUserId="+reader.id()).secure(true).session(reader.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        read("/api/v1/reports/loans?from="+today.plusDays(1),reader.session(),400);read("/api/v1/reports/loans?groupStatus=UNKNOWN",reader.session(),400);
+        mvc.perform(get("/api/v1/reports/payments?from="+today.minusDays(1)+"&to="+today.minusDays(1)).secure(true).session(reader.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+    @Test void reportExportsAreScopedAuditedAndNeutralizeSpreadsheetFormulas() throws Exception {
+        var f=allocationFixture();var reader=reportReader(f.loan(),true);
+        jdbc.update("UPDATE shg_groups SET name=? WHERE id=?","=HYPERLINK(\"https://example.invalid\")",f.loan().group());
+        long before=jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class);
+        var exported=send(post("/api/v1/reports/loans/exports"),reader.session(),Map.of("filters",Map.of(),"reason","Download scoped loan report"),200);
+        assertTrue(body(exported).contains("'=HYPERLINK"));assertTrue(body(exported).contains("APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS"));
+        assertEquals("nosniff",exported.getResponse().getHeader("X-Content-Type-Options"));assertTrue(exported.getResponse().getHeader("Cache-Control").contains("no-store"));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE actor_id=? AND action='REPORT_EXPORTED' AND safe_changes->>'rows'='1'",Integer.class,reader.id()));
+        send(post("/api/v1/reports/payments/exports"),reader.session(),Map.of("filters",Map.of(),"paymentStatus","VERIFIED","reason","Export workflow history"),200);
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class));
+        var viewOnly=reportReader(f.loan(),false);
+        send(post("/api/v1/reports/loans/exports"),viewOnly.session(),Map.of("filters",Map.of(),"reason","Missing export entitlement"),403);
+        rejectAudit("REPORT_EXPORTED");
+        try { send(post("/api/v1/reports/loans/exports"),reader.session(),Map.of("filters",Map.of(),"reason","Audit failure cannot return data"),500); } finally { restoreAudit(); }
+    }
+    @Test void exportScopeIsIntersectedBeforeRowCountAndPagination() throws Exception {
+        var one=allocationFixture();var two=allocationFixture();
+        var permissions=EnumSet.of(Permission.REPORT_VIEW,Permission.GROUP_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW);
+        var split=actor(new Grant(one.loan().group(),permissions),new Grant(two.loan().group(),Set.of(Permission.REPORT_EXPORT)));
+        mvc.perform(get("/api/v1/reports/loans?size=1").secure(true).session(split.session())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        var exported=send(post("/api/v1/reports/loans/exports"),split.session(),Map.of("filters",Map.of(),"reason","Scope intersection export"),200);
+        assertFalse(body(exported).contains(one.loan().id().toString()));assertFalse(body(exported).contains(two.loan().id().toString()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE actor_id=? AND action='REPORT_EXPORTED' AND safe_changes->>'rows'='0'",Integer.class,split.id()));
+    }
     private Map<String,Object> scheduleBody(int revision,int policy,boolean enabled) {
         return Map.of("expectedRevision",revision,"enabled",enabled,"policyRevision",policy,"pollMinutes",60,"reason","Explicit background delivery enrolment");
     }
@@ -675,13 +757,14 @@ class RepaymentIntakeSecurityIT {
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM repayment_draft_revisions WHERE draft_id=?",Integer.class,original.id()));
     }
     record AllocationFixture(Loan loan,Draft draft,UUID submission,UUID first,UUID future,UUID receipt) { }
-    private AllocationFixture allocationFixture() throws Exception {
+    private AllocationFixture allocationFixture() throws Exception { return allocationFixture(today); }
+    private AllocationFixture allocationFixture(LocalDate firstDue) throws Exception {
         Loan loan=loan();
         UUID setting=UUID.fromString(field(send(post("/api/v1/loans/"+loan.id()+"/allocation-settings").header("Idempotency-Key",key()),root,
                 Map.of("mode","MANUAL","expectedVersion",1,"reason","Synthetic bank policy"),201),"$.settingId"));
         UUID schedule=UUID.fromString(field(send(post("/api/v1/loans/"+loan.id()+"/schedule-versions").header("Idempotency-Key",key()),root,
                 Map.of("termsVersionId",loan.terms(),"effectiveFrom",today.toString(),"sourceReference","Synthetic approved bank schedule","expectedVersion",2,
-                        "installments",List.of(Map.of("installmentNumber",1,"dueDate",today.toString(),"total","0.20"),Map.of("installmentNumber",2,"dueDate",today.plusDays(30).toString(),"total","0.50")),"reason","Synthetic bank schedule"),201),"$.versionId"));
+                        "installments",List.of(Map.of("installmentNumber",1,"dueDate",firstDue.toString(),"total","0.20"),Map.of("installmentNumber",2,"dueDate",today.plusDays(30).toString(),"total","0.50")),"reason","Synthetic bank schedule"),201),"$.versionId"));
         send(post("/api/v1/loans/"+loan.id()+"/approvals").header("Idempotency-Key",key()),root,Map.of("termsVersionId",loan.terms(),"scheduleVersionId",schedule,
                 "allocationSettingId",setting,"expectedVersion",3,"reason","Synthetic Admin approval"),201);
         Draft draft=draft(loan,root);UUID receipt=clean(draft);UUID source=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));

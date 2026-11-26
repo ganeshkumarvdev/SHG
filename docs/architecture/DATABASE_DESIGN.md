@@ -1,3 +1,5 @@
+V17 adds three read-only reporting views for loan facts, net approved installment balances and retained payment-submission status. It changes no financial records. Runtime receives SELECT only on reviewed views. See [operational report contract](../../backend/OPERATIONAL_REPORTS.md).
+
 V16 preserves V15 notices while adding source-kind/same-loan constraints for payment notices, immutable reminder enrolment revisions and append-only worker outcomes. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
 
 V15 adds append-only loan reminder policy revisions, reminder run history, recipient-owned in-app delivery snapshots and read acknowledgements. Composite foreign keys bind loan/recipient/instalment identity. See [notification contract](../../backend/NOTIFICATIONS.md).
