@@ -1,3 +1,5 @@
+V16 adds explicit scheduled-delivery enrolments, retained worker outcomes and independent payment verification/approval/correction notices. The worker is disabled by default until infrastructure enablement and scoped Admin enrolment. See [SCHEDULED_REMINDERS.md](SCHEDULED_REMINDERS.md).
+
 V15 adds configurable in-app installment reminders, private notification inbox/read acknowledgements and an unread notification dashboard count. See [NOTIFICATIONS.md](NOTIFICATIONS.md) for authorization, timing, snapshot semantics and remaining automation work.
 
 Loan-linked follow-up records are now available with scoped staff assignment, retained corrections and non-posting missing-payment observations. See [FOLLOWUPS.md](FOLLOWUPS.md). Migration level: V14.

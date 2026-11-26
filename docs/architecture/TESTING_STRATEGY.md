@@ -1,3 +1,5 @@
+V16 coverage adds concurrent worker processing without a browser identity, retained disable/revision behavior, policy/delegator/recipient revocation, quiet hours, audit rollback/backoff, and independent verification/approval/correction notices. Docker smoke enables the real timer and waits for an explicitly enrolled delivery. See [validation evidence](../../backend/VALIDATION.md).
+
 V15 reminder coverage includes quiet-hour boundaries, midnight crossing, timing validation, configured delivery, cooldown, current recipient scope, ownership, acknowledgement, stale policy rejection, audit rollback and non-posting invariants. See [validation evidence](../../backend/VALIDATION.md).
 
 V14 coverage adds loan-scoped follow-up records, retained revisions, non-posting contact observations, current staff eligibility, expired assignments, cross-loan retry isolation, stale-version rejection, idempotent replay and audit rollback. Docker smoke exercises follow-up creation/history with unchanged financial summary. See [validation evidence](../../backend/VALIDATION.md).

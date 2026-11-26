@@ -30,6 +30,11 @@ public class SubmissionApprovalDirectory {
             throw new ApiException(403,"INDEPENDENT_ADMIN_REQUIRED","Final Admin must differ from payment contributors and the verifier.");
         }
     }
+    public boolean reminderEligible(Context context,UUID id) {
+        if(!submissions.hasPermission(context,id,"REPAYMENT_VIEW") || submissions.contributed(context,id)) { return false; }
+        var source=submissions.get(context,id);
+        return source.decision()==null || !source.decision().reviewedBy().equals(context.actor().userId());
+    }
     public Source lock(Context context,UUID id,long version,boolean positive) {
         var row=submissions.get(context,id);loans.lockForCancellation(row.loan());submissions.lockVerified(context,row,version);
         if(!row.currentRequest() || !"VERIFIED".equals(row.status()) || row.decision()==null) { throw ApiException.conflict(); }

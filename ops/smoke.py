@@ -24,7 +24,7 @@ def main() -> None:
     project = "shg-" + identifier
     directory = ROOT / ".local" / identifier
     environment = dict(os.environ, SHG_LOCAL_DIR=directory.as_posix(), SHG_HTTPS_PORT="0",
-                       SHG_IMAGE_TAG=identifier, SHG_BOOTSTRAP_LOGIN="smoke-admin", SHG_EVIDENCE_SCANNER_HOST="")
+                       SHG_IMAGE_TAG=identifier, SHG_BOOTSTRAP_LOGIN="smoke-admin", SHG_EVIDENCE_SCANNER_HOST="", SHG_REMINDERS_SCHEDULER_ENABLED="true", SHG_REMINDERS_WORKER_DELAY_MS="1000")
     command = ["docker", "compose", "--project-name", project, "-f", str(ROOT / "compose.yml")]
 
     def compose(*arguments, check=True):
@@ -172,11 +172,22 @@ def main() -> None:
         policy = create(loan_path + "/reminder-policies", {"expectedRevision": 0, "enabled": True,
                          "intervalHours": 24, "upcomingDays": 0, "reason": "Synthetic reminder policy"})
         recipient = sql("SELECT id FROM users WHERE active AND NOT must_change_password LIMIT 1")
-        reminder = create(loan_path + "/reminder-runs", {"expectedPolicyRevision": policy["revision"],
-                          "recipientId": recipient, "reason": "Synthetic reminder delivery"})
+        enrolment = create(loan_path + "/reminder-schedules/" + recipient + "/INSTALLMENTS",
+                           {"expectedRevision": 0, "enabled": True, "policyRevision": policy["revision"],
+                            "pollMinutes": 60, "reason": "Synthetic explicit automatic delivery enrolment"})
+        delivery_deadline = time.monotonic() + 30
+        while True:
+            attempts, _ = request(loan_path + "/reminder-schedule-attempts")
+            if attempts["items"]:
+                if attempts["items"][0]["status"] != "DELIVERED":
+                    raise AssertionError("Enrolled scheduler did not deliver the due reminder")
+                break
+            if time.monotonic() >= delivery_deadline:
+                raise AssertionError("Enabled worker did not process its explicit enrolment")
+            time.sleep(0.5)
         inbox, _ = request("/api/v1/notifications?unreadOnly=true")
-        if reminder["deliveredCount"] != 1 or inbox["totalElements"] != 1 or inbox["items"][0]["kind"] != "DUE":
-            raise AssertionError("In-app installment reminder was not delivered")
+        if inbox["totalElements"] != 1 or inbox["items"][0]["kind"] != "DUE":
+            raise AssertionError("Scheduled in-app installment reminder was not delivered")
         repeat = create(loan_path + "/reminder-runs", {"expectedPolicyRevision": policy["revision"],
                         "recipientId": recipient, "reason": "Synthetic cooldown check"})
         if repeat["deliveredCount"] != 0:
@@ -245,8 +256,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "15":
-            raise AssertionError("Migration level differs from the reviewed V1-V15 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "16":
+            raise AssertionError("Migration level differs from the reviewed V1-V16 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -270,7 +281,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V15 migrations, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V16 migrations, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

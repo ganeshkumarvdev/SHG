@@ -1,3 +1,5 @@
+V16 scheduler is opt-in using SHG_REMINDERS_SCHEDULER_ENABLED=true on the servlet backend service; SHG_REMINDERS_WORKER_DELAY_MS defaults to 60000. Migration/bootstrap applications do not start the worker. Explicit scoped enrolments are also required. Competing replicas serialize/recheck due work in PostgreSQL; every enrolment commits independently. See [operational limits](../../backend/SCHEDULED_REMINDERS.md).
+
 # Deployment architecture
 
 V13 adds two reviewed read projections, active_bank_reconciliation_matches and reconciliation_ledger_events. The runtime grant job now includes SELECT only for them alongside the net-allocation view. HTTPS smoke imports a synthetic normalized CSV using explicit reconciliation capabilities, reads source-row provenance/candidates/unmatched summary and checks all projection DML is denied. No bank adapter, publishing or production deployment is enabled.

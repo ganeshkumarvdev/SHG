@@ -1,3 +1,5 @@
+V16 extends this V15 contract with scheduled delivery and payment-review notifications. See [SCHEDULED_REMINDERS.md](SCHEDULED_REMINDERS.md); the V15 remaining-work list below is historical where superseded.
+
 # In-app installment reminders
 
 V15 implements explicit, audited delivery of installment reminders. Upcoming, due and overdue notices use the Admin-approved schedule for an ACTIVE loan, less net effective approved allocations. Zero or fully paid installments are excluded. Reversals can restore unpaid amounts. No interest, fees, penalty, delinquency classification or bank balance is calculated. No payment, allocation or ledger row is written.

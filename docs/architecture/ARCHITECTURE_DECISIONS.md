@@ -1,3 +1,5 @@
+V16 decision: background in-app reminders require explicit retained per-loan/recipient/category enrolments, a current manager delegation and an opt-in worker. No implicit service-account entitlements or thread-local impersonation are created. A changed policy or manager authorization version requires re-enrolment; each poll rechecks current scoped authority and records a retained outcome. Reuse PostgreSQL authorization locking and existing cooldown history for replica-safe processing before introducing external job infrastructure. Escalation targets/hierarchy remain unconfirmed and are not invented. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
+
 # Architecture decisions and client validation register
 
 ## V13 — Normalized bank-payment staging and independent matching (2026-11-23)

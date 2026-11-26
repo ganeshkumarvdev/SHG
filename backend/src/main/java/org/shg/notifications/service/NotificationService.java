@@ -6,7 +6,6 @@ import org.shg.audit.service.AuditWriter;
 import org.shg.authorization.service.AdministrationGuard;
 import org.shg.authorization.service.DataAccessGuard;
 import org.shg.authorization.service.DataAccessGuard.Context;
-import org.shg.ledger.contract.InstallmentReminderDirectory;
 import org.shg.loans.contract.LoanFinancialDirectory;
 import org.shg.notifications.api.NotificationController.*;
 import org.shg.notifications.domain.ReminderTiming;
@@ -25,15 +24,15 @@ public class NotificationService {
     private final AdministrationGuard admin;
     private final LoanFinancialDirectory loans;
     private final ReminderRecipientDirectory recipients;
-    private final InstallmentReminderDirectory installments;
+    private final ReminderDelivery delivery;
     private final NotificationRepository records;
     private final AuditWriter audit;
     private final IdempotencyStore idempotency;
     private final ZoneId zone;
     public NotificationService(DataAccessGuard access,AdministrationGuard admin,LoanFinancialDirectory loans,ReminderRecipientDirectory recipients,
-            InstallmentReminderDirectory installments,NotificationRepository records,AuditWriter audit,IdempotencyStore idempotency,
+            ReminderDelivery delivery,NotificationRepository records,AuditWriter audit,IdempotencyStore idempotency,
             @Value("${shg.business-zone:Asia/Kolkata}") String zone) {
-        this.access=access;this.admin=admin;this.loans=loans;this.recipients=recipients;this.installments=installments;
+        this.access=access;this.admin=admin;this.loans=loans;this.recipients=recipients;this.delivery=delivery;
         this.records=records;this.audit=audit;this.idempotency=idempotency;this.zone=ZoneId.of(zone);
     }
     private void manage(Context context,UUID loan) { admin.require("REMINDER_SEND",false);loans.requireRead(context,loan); }
@@ -47,18 +46,15 @@ public class NotificationService {
         var result=records.policy(context,loan,zone.getId(),true);idempotency.complete(context.actor().userId(),operation,key,body,result);return result;
     }
     public Policy policy(UUID loan) { var context=access.current(false);manage(context,loan);return records.policy(context,loan,zone.getId(),true); }
-    public Run run(UUID loan,String key,RunBody body) {
-        var context=access.current(true);manage(context,loan);String operation="RUN_REMINDERS:"+loan;
+    public Run run(UUID loan,String key,RunBody body) { return deliver(loan,key,body,false); }
+    public Run paymentRun(UUID loan,String key,RunBody body) { return deliver(loan,key,body,true); }
+    private Run deliver(UUID loan,String key,RunBody body,boolean paymentReview) {
+        var context=access.current(true);manage(context,loan);
+        String operation=(paymentReview?"RUN_PAYMENT_REMINDERS:":"RUN_REMINDERS:")+loan;
         var replay=idempotency.replay(context.actor().userId(),operation,key,body,Run.class);if(replay.isPresent()) { return replay.get(); }
         recipients.require(context,loan,body.recipientId());var policy=records.policy(context,loan,zone.getId(),true);
         if(policy.revision()!=body.expectedPolicyRevision()) { throw ApiException.conflict(); }
-        String status=!policy.enabled()?"DISABLED":ReminderTiming.quiet(context.now().atZone(zone).toLocalTime(),policy.quietStart(),policy.quietEnd())?"QUIET_HOURS":null;
-        var items=status==null?installments.candidates(context,loan,policy.upcomingDays()).stream()
-                .filter(item->!records.cooling(context,body.recipientId(),item.installmentId(),policy.intervalHours())).toList():List.<InstallmentReminderDirectory.Candidate>of();
-        if(status==null) { status=items.isEmpty()?"NO_ELIGIBLE_ITEMS":"DELIVERED"; }
-        var result=new Run(UUID.randomUUID(),loan,policy.revision(),body.recipientId(),status,items.size(),context.actor().userId(),context.now());
-        records.run(context,result,body.reason());items.forEach(item->records.deliver(context,result,item));
-        audit.appendChange(context.actor().userId(),"REMINDERS_RUN","LOAN",loan,body.reason(),Map.of("runId",result.id(),"policyRevision",policy.revision(),"delivered",result.deliveredCount(),"status",status));
+        var result=delivery.deliver(context,loan,body.recipientId(),policy,paymentReview,body.reason());
         idempotency.complete(context.actor().userId(),operation,key,body,result);return result;
     }
     public PageResponse<Run> history(UUID loan,int page,int size) { var context=access.current(false);manage(context,loan);return records.history(context,loan,page,size); }

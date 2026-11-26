@@ -51,9 +51,11 @@ public class SubmissionRepository {
                 (rs,n)->rs.getObject(1,UUID.class)),page,size,jdbc.queryForObject(ScopeSql.TREE+"SELECT count(*)"+FROM+where,params,Long.class));
     }
     public void requirePermission(Context context,UUID id,String permission) {
-        boolean allowed=Boolean.TRUE.equals(jdbc.queryForObject(ScopeSql.TREE+"SELECT EXISTS(SELECT 1"+FROM+"WHERE s.id=:id AND "+ScopeSql.group("g","permission")+")",
+        if(!hasPermission(context,id,permission)) { throw ApiException.missing(); }
+    }
+    public boolean hasPermission(Context context,UUID id,String permission) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(ScopeSql.TREE+"SELECT EXISTS(SELECT 1"+FROM+"WHERE s.id=:id AND "+ScopeSql.group("g","permission")+")",
                 context.parameters().addValue("id",id).addValue("permission",permission),Boolean.class));
-        if(!allowed) { throw ApiException.missing(); }
     }
     public boolean contributed(Context context,UUID id) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""

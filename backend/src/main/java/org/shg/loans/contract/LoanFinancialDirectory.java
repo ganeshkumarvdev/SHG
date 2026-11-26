@@ -13,4 +13,10 @@ public class LoanFinancialDirectory {
     private final LoanRepository loans;
     public LoanFinancialDirectory(LoanRepository loans) { this.loans=loans; }
     public void requireRead(Context context,UUID loan) { loans.require(context,loan,Permission.LOAN_VIEW);loans.require(context,loan,Permission.REPAYMENT_VIEW); }
+    public boolean canRead(Context context,UUID loan) {
+        try { requireRead(context,loan);return true; }
+        catch(org.shg.shared.error.ApiException denied) {
+            if(denied.status()!=403 && denied.status()!=404) { throw denied; }return false;
+        }
+    }
 }

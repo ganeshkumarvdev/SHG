@@ -19,7 +19,7 @@ public class NotificationController {
     public record RunBody(@NotNull @Min(1) Integer expectedPolicyRevision,@NotNull UUID recipientId,@NotBlank @Size(max=1000) String reason) { }
     public record Run(UUID id,UUID loanId,int policyRevision,UUID recipientId,String status,int deliveredCount,UUID initiatedBy,Instant initiatedAt) { }
     public record Notice(UUID id,UUID loanId,UUID installmentId,String kind,LocalDate dueDate,String unpaidAmountAtDelivery,
-            Instant createdAt,Instant readAt) { }
+            Instant createdAt,Instant readAt,UUID submissionId) { }
     public record Dashboard(long unreadNotifications,String basis) { }
     public record Acknowledged(UUID notificationId) { }
     private final NotificationService service;
@@ -29,6 +29,8 @@ public class NotificationController {
     @GetMapping("/loans/{loan}/reminder-policy") Policy policy(@PathVariable UUID loan) { return service.policy(loan); }
     @PostMapping("/loans/{loan}/reminder-runs") @ResponseStatus(HttpStatus.CREATED)
     Run run(@PathVariable UUID loan,@RequestHeader("Idempotency-Key") String key,@Valid @RequestBody RunBody body) { return service.run(loan,key,body); }
+    @PostMapping("/loans/{loan}/payment-reminder-runs") @ResponseStatus(HttpStatus.CREATED)
+    Run paymentRun(@PathVariable UUID loan,@RequestHeader("Idempotency-Key") String key,@Valid @RequestBody RunBody body) { return service.paymentRun(loan,key,body); }
     @GetMapping("/loans/{loan}/reminder-runs") PageResponse<Run> history(@PathVariable UUID loan,
             @RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) { return service.history(loan,page,size); }
     @GetMapping("/notifications") PageResponse<Notice> inbox(@RequestParam(defaultValue="false") boolean unreadOnly,

@@ -28,6 +28,9 @@ public class SubmissionReviewDirectory {
         if(submissions.contributed(context,id)) { throw new ApiException(403,"SELF_REVIEW_DENIED","A payment contributor cannot verify, return or reject that payment."); }
         return new Target(id,row.draft(),row.loan(),row.revision(),row.submittedBy());
     }
+    public boolean reminderEligible(Context context,UUID id) {
+        return submissions.hasPermission(context,id,"REPAYMENT_VIEW") && submissions.hasPermission(context,id,"REPAYMENT_VERIFY") && !submissions.contributed(context,id);
+    }
     public List<Pin> lock(Context context,Target target,long version,boolean verifying) {
         loans.lockCapture(target.loanId()); var current=submissions.get(context,target.id()); submissions.lockPending(context,current,version);
         if(verifying && drafts.revision(context,target.draftId(),target.revisionId()).captureContextChanged()) {

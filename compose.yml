@@ -75,6 +75,8 @@ services:
       <<: *app-environment
       SHG_EVIDENCE_ROOT: /var/lib/shg/evidence
       SHG_EVIDENCE_SCANNER_HOST: ${SHG_EVIDENCE_SCANNER_HOST:-}
+      SHG_REMINDERS_SCHEDULER_ENABLED: ${SHG_REMINDERS_SCHEDULER_ENABLED:-false}
+      SHG_REMINDERS_WORKER_DELAY_MS: ${SHG_REMINDERS_WORKER_DELAY_MS:-60000}
     volumes: ['evidence:/var/lib/shg/evidence']
     networks: [data, proxy, scanner]
     depends_on:

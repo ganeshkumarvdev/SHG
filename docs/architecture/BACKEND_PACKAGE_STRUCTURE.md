@@ -1,3 +1,5 @@
+V16 adds notification scheduling services/repository/API, authorization-owned delegation revalidation and a submissions-owned payment reminder projection that reuses existing verification/final-approval independence contracts. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
+
 V15 adds `org.shg.notifications` with API, domain timing, transactional service and JDBC repository packages. Ledger and role contracts provide outstanding-installment candidates and eligible-recipient checks. See [notification contract](../../backend/NOTIFICATIONS.md).
 
 Current implementation addition: `org.shg.followups` contains API DTOs/controllers, transactional services and JDBC repositories; loan and role module contracts resolve loan scope and eligible staff. See [follow-up contract](../../backend/FOLLOWUPS.md).

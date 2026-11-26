@@ -1,3 +1,5 @@
+V16 preserves V15 notices while adding source-kind/same-loan constraints for payment notices, immutable reminder enrolment revisions and append-only worker outcomes. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
+
 V15 adds append-only loan reminder policy revisions, reminder run history, recipient-owned in-app delivery snapshots and read acknowledgements. Composite foreign keys bind loan/recipient/instalment identity. See [notification contract](../../backend/NOTIFICATIONS.md).
 
 Current implementation addition: V14 adds immutable loan_followups revisions, loan-derived group identity, assigned staff references, contact/next-contact dates and non-posting no-payment observations. See [follow-up contract](../../backend/FOLLOWUPS.md).

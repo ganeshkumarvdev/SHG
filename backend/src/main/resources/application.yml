@@ -58,6 +58,9 @@ springdoc:
   swagger-ui:
     enabled: false
 shg:
+  reminders:
+    scheduler-enabled: ${SHG_REMINDERS_SCHEDULER_ENABLED:false}
+    worker-delay-ms: ${SHG_REMINDERS_WORKER_DELAY_MS:60000}
   evidence:
     storage-root: ${SHG_EVIDENCE_ROOT:}
     scanner-host: ${SHG_EVIDENCE_SCANNER_HOST:}

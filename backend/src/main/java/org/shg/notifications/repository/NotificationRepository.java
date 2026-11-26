@@ -34,6 +34,16 @@ public class NotificationRepository {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM in_app_notifications WHERE recipient_id=:recipient AND installment_id=:installment AND created_at>:cutoff)",
                 context.parameters().addValue("recipient",recipient).addValue("installment",installment).addValue("cutoff",Timestamp.from(context.now().minusSeconds(hours*3600L))),Boolean.class));
     }
+    public boolean paymentCooling(Context context,UUID recipient,UUID submission,String kind,int hours) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM in_app_notifications WHERE recipient_id=:recipient AND submission_id=:submission AND kind=:kind AND created_at>:cutoff)",
+                context.parameters().addValue("recipient",recipient).addValue("submission",submission).addValue("kind",kind)
+                        .addValue("cutoff",Timestamp.from(context.now().minusSeconds(hours*3600L))),Boolean.class));
+    }
+    public void deliverPayment(Context context,Run run,org.shg.submissions.contract.PaymentReminderDirectory.Candidate item) {
+        jdbc.update("INSERT INTO in_app_notifications(id,run_id,loan_id,submission_id,recipient_id,kind,created_at) VALUES(:id,:run,:loan,:submission,:recipient,:kind,:now)",
+                context.parameters().addValue("id",UUID.randomUUID()).addValue("run",run.id()).addValue("loan",run.loanId()).addValue("submission",item.submissionId())
+                        .addValue("recipient",run.recipientId()).addValue("kind",item.kind()));
+    }
     public void run(Context context,Run run,String reason) {
         jdbc.update("""
                 INSERT INTO reminder_runs(id,loan_id,policy_revision,recipient_id,status,delivered_count,initiated_by,initiated_at,reason)
@@ -63,8 +73,8 @@ public class NotificationRepository {
         return context.parameters().addValue("loanPermission","LOAN_VIEW").addValue("paymentPermission","REPAYMENT_VIEW");
     }
     private static final RowMapper<Notice> NOTICE=(rs,n)->new Notice(rs.getObject("id",UUID.class),rs.getObject("loan_id",UUID.class),rs.getObject("installment_id",UUID.class),
-            rs.getString("kind"),rs.getObject("due_date",LocalDate.class),rs.getBigDecimal("unpaid_amount").toPlainString(),rs.getTimestamp("created_at").toInstant(),
-            rs.getTimestamp("read_at")==null?null:rs.getTimestamp("read_at").toInstant());
+            rs.getString("kind"),rs.getObject("due_date",LocalDate.class),rs.getBigDecimal("unpaid_amount")==null?null:rs.getBigDecimal("unpaid_amount").toPlainString(),rs.getTimestamp("created_at").toInstant(),
+            rs.getTimestamp("read_at")==null?null:rs.getTimestamp("read_at").toInstant(),rs.getObject("submission_id",UUID.class));
     public PageResponse<Notice> inbox(Context context,boolean unread,int page,int size) {
         var parameters=parameters(context).addValue("size",size).addValue("offset",(long)page*size);
         return new PageResponse<>(jdbc.query(ScopeSql.TREE+"SELECT n.*,r.read_at"+INBOX_FROM+visible(unread)+" ORDER BY n.created_at DESC,n.id LIMIT :size OFFSET :offset",parameters,NOTICE),page,size,count(context,unread));

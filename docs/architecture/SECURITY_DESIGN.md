@@ -1,3 +1,5 @@
+V16 background delivery uses retained, explicit manager delegations and fresh account/version/organization/group/recipient checks under the authorization policy lock. It creates no thread-local user login. Disabled/superseded or stale-policy delegations do not deliver. Payment notices reuse independent review rules. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
+
 V15 personal notification access requires current recipient ownership plus effective LOAN_VIEW and REPAYMENT_VIEW for the loan group. Configuring/running reminders additionally requires organization REMINDER_SEND. The HTTP security allowlist exposes only authenticated inbox/summary GET and read-acknowledgement POST routes; service checks enforce scope on every request. No role-name bypass or automatic grant is introduced. See [notification contract](../../backend/NOTIFICATIONS.md).
 
 # Security design

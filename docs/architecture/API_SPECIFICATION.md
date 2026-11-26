@@ -1,3 +1,5 @@
+V16 adds explicit reminder enrolment/history/attempt APIs and payment-reminder-runs; existing personal inbox records can reference a payment submission instead of an installment. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).
+
 V15 installment reminder policy/run, personal inbox, read acknowledgement and notification-summary APIs are documented in [NOTIFICATIONS.md](../../backend/NOTIFICATIONS.md). Delivery is explicit and audited; scheduled workers remain pending.
 
 Current implementation addition: loan follow-up create/latest-list and retained revision APIs are documented in [FOLLOWUPS.md](../../backend/FOLLOWUPS.md). All contact reads/writes require scoped FOLLOWUP_RECORD and LOAN_VIEW. No financial posting occurs.

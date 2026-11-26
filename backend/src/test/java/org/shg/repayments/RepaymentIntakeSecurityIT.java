@@ -52,6 +52,8 @@ class RepaymentIntakeSecurityIT {
         properties.add("shg.evidence.scanner-host",()->"127.0.0.1");
         properties.add("shg.evidence.scanner-port",SCANNER::getLocalPort);
     }
+    @Autowired org.shg.notifications.service.ScheduledReminderProcessor reminderProcessor;
+    @Autowired org.shg.notifications.repository.ReminderScheduleRepository reminderSchedules;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired BootstrapAccountService bootstrap;
@@ -65,6 +67,118 @@ class RepaymentIntakeSecurityIT {
     record Draft(UUID id,UUID revision,long version) { }
     record Actor(UUID id,MockHttpSession session) { }
     record Grant(UUID group,Set<Permission> permissions) { }
+    private Map<String,Object> scheduleBody(int revision,int policy,boolean enabled) {
+        return Map.of("expectedRevision",revision,"enabled",enabled,"policyRevision",policy,"pollMinutes",60,"reason","Explicit background delivery enrolment");
+    }
+    private MvcResult enrol(Loan loan,UUID recipient,String category,MockHttpSession manager,Map<String,Object> command,String requestKey,int expected) throws Exception {
+        return send(post(bankPath(loan)+"/reminder-schedules/"+recipient+"/"+category).header("Idempotency-Key",requestKey),manager,command,expected);
+    }
+    private String attemptStatus(UUID id) { return jdbc.queryForObject("SELECT status FROM reminder_schedule_attempts WHERE schedule_revision_id=? ORDER BY attempted_at DESC LIMIT 1",String.class,id); }
+    @Test void scheduledDeliveryIsConcurrentSafeWithoutBrowserIdentityAndCanBeDisabled() throws Exception {
+        var f=allocationFixture();var recipient=actor(new Grant(f.loan().group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        send(post(bankPath(f.loan())+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,31),201);
+        String requestKey=key();var command=scheduleBody(0,1,true);var saved=enrol(f.loan(),recipient.id(),"INSTALLMENTS",root,command,requestKey,201);
+        UUID id=UUID.fromString(field(saved,"$.id"));assertEquals(body(saved),body(enrol(f.loan(),recipient.id(),"INSTALLMENTS",root,command,requestKey,201)));
+        assertTrue(reminderSchedules.due(Instant.now()).contains(id));
+        long before=jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class);
+        var pool=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);
+        try {
+            var one=pool.submit(()->{start.await();reminderProcessor.process(id);return true;});
+            var two=pool.submit(()->{start.await();reminderProcessor.process(id);return true;});start.countDown();
+            assertTrue(one.get(20,TimeUnit.SECONDS));assertTrue(two.get(20,TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+        assertEquals("DELIVERED",attemptStatus(id));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM reminder_schedule_attempts WHERE schedule_revision_id=?",Integer.class,id));
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM in_app_notifications WHERE loan_id=? AND recipient_id=?",Integer.class,f.loan().id(),recipient.id()));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class));
+        assertFalse(reminderSchedules.due(Instant.now()).contains(id));
+        var disabled=enrol(f.loan(),recipient.id(),"INSTALLMENTS",root,scheduleBody(1,1,false),key(),201);
+        reminderProcessor.process(id);reminderProcessor.process(UUID.fromString(field(disabled,"$.id")));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM reminder_schedule_attempts a JOIN reminder_schedule_revisions s ON s.id=a.schedule_revision_id WHERE s.loan_id=?",Integer.class,f.loan().id()));
+        read(bankPath(f.loan())+"/reminder-schedule-attempts",root,200);
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM reminder_schedule_attempts WHERE schedule_revision_id=?",id));
+    }
+    @Test void backgroundEnrolmentPausesForChangedPolicyAndUnavailableRecipient() throws Exception {
+        var f=allocationFixture();var recipient=actor(new Grant(f.loan().group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        String base=bankPath(f.loan());send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,0),201);
+        UUID stale=UUID.fromString(field(enrol(f.loan(),recipient.id(),"INSTALLMENTS",root,scheduleBody(0,1,true),key(),201),"$.id"));
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(1,true,0),201);
+        reminderProcessor.process(stale);assertEquals("STALE_POLICY",attemptStatus(stale));
+        UUID current=UUID.fromString(field(enrol(f.loan(),recipient.id(),"INSTALLMENTS",root,scheduleBody(1,2,true),key(),201),"$.id"));
+        jdbc.update("UPDATE user_roles SET revoked_at=now() WHERE user_id=?",recipient.id());
+        reminderProcessor.process(current);assertEquals("RECIPIENT_UNAVAILABLE",attemptStatus(current));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM in_app_notifications WHERE loan_id=?",Integer.class,f.loan().id()));
+    }
+    private Actor reminderManager(Loan loan) throws Exception {
+        var manager=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW)));
+        UUID role=UUID.randomUUID(),assignment=UUID.randomUUID();Timestamp from=Timestamp.from(Instant.now().minusSeconds(60));
+        jdbc.update("INSERT INTO roles(id,code,display_name) VALUES (?,?,'Reminder delegation manager')",role,"R_"+key());
+        jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,'REMINDER_SEND')",role);
+        jdbc.update("INSERT INTO user_roles(id,user_id,role_id,valid_from,granted_by) VALUES (?,?,?,?,?)",assignment,manager.id(),role,from,rootId);
+        jdbc.update("INSERT INTO user_organization_assignments(id,user_role_id,valid_from,granted_by) VALUES (?,?,?,?)",UUID.randomUUID(),assignment,from,rootId);
+        return manager;
+    }
+    @Test void backgroundEnrolmentRechecksDelegatorAuthorizationVersionAndScopes() throws Exception {
+        var f=allocationFixture();var manager=reminderManager(f.loan());
+        send(post(bankPath(f.loan())+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,0),201);
+        UUID id=UUID.fromString(field(enrol(f.loan(),rootId,"INSTALLMENTS",manager.session(),scheduleBody(0,1,true),key(),201),"$.id"));
+        jdbc.update("UPDATE users SET authorization_version=authorization_version+1 WHERE id=?",manager.id());
+        reminderProcessor.process(id);assertEquals("AUTHORIZATION_REVOKED",attemptStatus(id));
+        var scoped=reminderManager(f.loan());
+        UUID scope=UUID.fromString(field(enrol(f.loan(),rootId,"INSTALLMENTS",scoped.session(),scheduleBody(1,1,true),key(),201),"$.id"));
+        jdbc.update("UPDATE user_group_assignments SET valid_to=now() WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",scoped.id());
+        reminderProcessor.process(scope);assertEquals("AUTHORIZATION_REVOKED",attemptStatus(scope));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM in_app_notifications WHERE loan_id=?",Integer.class,f.loan().id()));
+    }
+    @Test void backgroundQuietHoursAndAuditRollbackRetainSafeRetryHistory() throws Exception {
+        var f=allocationFixture();String base=bankPath(f.loan());
+        var policy=new HashMap<String,Object>(reminderPolicy(0,true,0));var now=LocalTime.now(ZoneId.of("Asia/Kolkata")).withSecond(0).withNano(0);
+        policy.put("quietStart",now.minusHours(1).toString());policy.put("quietEnd",now.plusHours(1).toString());
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,policy,201);
+        UUID quiet=UUID.fromString(field(enrol(f.loan(),rootId,"INSTALLMENTS",root,scheduleBody(0,1,true),key(),201),"$.id"));
+        reminderProcessor.process(quiet);assertEquals("QUIET_HOURS",attemptStatus(quiet));
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(1,true,0),201);
+        UUID active=UUID.fromString(field(enrol(f.loan(),rootId,"INSTALLMENTS",root,scheduleBody(1,2,true),key(),201),"$.id"));
+        rejectAudit("REMINDER_SCHEDULE_ATTEMPTED");
+        try { assertThrows(DataAccessException.class,()->reminderProcessor.process(active)); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM reminder_schedule_attempts WHERE schedule_revision_id=?",Integer.class,active));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM in_app_notifications WHERE loan_id=?",Integer.class,f.loan().id()));
+        reminderProcessor.recordFailure(active);assertEquals("FAILED",attemptStatus(active));
+        assertFalse(reminderSchedules.due(Instant.now()).contains(active));
+    }
+    @Test void paymentReviewRemindersRespectIndependentApproverAndVerifierRules() throws Exception {
+        var f=allocationFixture();String base=bankPath(f.loan());
+        send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,0),201);
+        var admin=finalAdmin(f.loan());
+        // Root created/edited the payment: no final-approval notice, even with Admin permissions.
+        var self=send(post(base+"/payment-reminder-runs").header("Idempotency-Key",key()),root,reminderRun(rootId,1),201);
+        assertEquals(0,((Number)JsonPath.read(body(self),"$.deliveredCount")).intValue());
+        var prepared=prepare(f,root,allocation(f),key(),201);
+        UUID schedule=UUID.fromString(field(enrol(f.loan(),admin.id(),"PAYMENT_REVIEW",root,scheduleBody(0,1,true),key(),201),"$.id"));
+        reminderProcessor.process(schedule);assertEquals("DELIVERED",attemptStatus(schedule));
+        var inbox=read("/api/v1/notifications",admin.session(),200);
+        assertEquals("AWAITING_APPROVAL",field(inbox,"$.items[0].kind"));assertEquals(f.submission().toString(),field(inbox,"$.items[0].submissionId"));
+        assertNull(JsonPath.read(body(inbox),"$.items[0].unpaidAmountAtDelivery"));assertNull(JsonPath.read(body(inbox),"$.items[0].installmentId"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries WHERE loan_id=?",Integer.class,f.loan().id()));
+        var second=send(post(base+"/payment-reminder-runs").header("Idempotency-Key",key()),root,reminderRun(admin.id(),1),201);
+        assertEquals(0,((Number)JsonPath.read(body(second),"$.deliveredCount")).intValue());
+        UUID plan=UUID.fromString(field(prepared,"$.planId"));finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),201);
+        var after=send(post(base+"/payment-reminder-runs").header("Idempotency-Key",key()),root,reminderRun(admin.id(),1),201);
+        assertEquals(0,((Number)JsonPath.read(body(after),"$.deliveredCount")).intValue());
+    }
+    @Test void paymentVerificationAndCorrectionNoticesFollowCurrentSubmissionState() throws Exception {
+        var loan=loan();Draft draft=draft(loan,root);UUID receipt=clean(draft);
+        UUID source=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
+        String base=bankPath(loan);send(post(base+"/reminder-policies").header("Idempotency-Key",key()),root,reminderPolicy(0,true,0),201);
+        var verifier=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT)));
+        var run=send(post(base+"/payment-reminder-runs").header("Idempotency-Key",key()),root,reminderRun(verifier.id(),1),201);
+        assertEquals(1,((Number)JsonPath.read(body(run),"$.deliveredCount")).intValue());
+        assertEquals("AWAITING_VERIFY",field(read("/api/v1/notifications",verifier.session(),200),"$.items[0].kind"));
+        review(source,verifier.session(),"RETURNED_FOR_CORRECTION",2,key(),200);
+        var correction=send(post(base+"/payment-reminder-runs").header("Idempotency-Key",key()),root,reminderRun(rootId,1),201);
+        assertEquals(1,((Number)JsonPath.read(body(correction),"$.deliveredCount")).intValue());
+        assertTrue(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM in_app_notifications WHERE submission_id=? AND recipient_id=? AND kind='PAYMENT_CORRECTION')",Boolean.class,source,rootId));
+    }
     private Map<String,Object> reminderPolicy(int revision,boolean enabled,int days) {
         return Map.of("expectedRevision",revision,"enabled",enabled,"intervalHours",24,"upcomingDays",days,"reason","Configure synthetic in-app reminders");
     }
