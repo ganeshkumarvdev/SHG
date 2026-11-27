@@ -1,3 +1,5 @@
+V18 adds evidence-backed loan closure with scoped request/verification permissions, three distinct participants, independent final Admin approval, immutable bank proof, source fingerprints and closed-loan sealing. See [LOAN_CLOSURE.md](LOAN_CLOSURE.md). Earlier loan-closure-pending notes below are superseded; group closure remains separate.
+
 V17 adds a scoped operational dashboard, paged loan/payment reports and audited bounded CSV exports. Financial fields use approved snapshots and net allocations; draft official balances remain unknown. See [OPERATIONAL_REPORTS.md](OPERATIONAL_REPORTS.md).
 
 V16 adds explicit scheduled-delivery enrolments, retained worker outcomes and independent payment verification/approval/correction notices. The worker is disabled by default until infrastructure enablement and scoped Admin enrolment. See [SCHEDULED_REMINDERS.md](SCHEDULED_REMINDERS.md).

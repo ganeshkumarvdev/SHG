@@ -1,3 +1,5 @@
+V18 links each immutable closure request to one loan, one verifier decision and one final decision; verified evidence pins reference exact request/file/hash identities. Approved decisions uniquely close a loan; the group is not closed. See [closure contract](../../backend/LOAN_CLOSURE.md).
+
 # Entity relationships
 
 V13 preserves every imported occurrence while sharing immutable canonical bank facts. Match history may have multiple revisions, but locked guards allow only one active match per bank transaction and posted event; unlink events withdraw associations without deleting them.

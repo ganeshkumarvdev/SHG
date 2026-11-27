@@ -1,3 +1,5 @@
+V18 catalog adds LOAN_CLOSURE_VIEW and LOAN_CLOSURE_VERIFY without automatic grants. Existing LOAN_CLOSURE_REQUEST is scoped and LOAN_CLOSURE_APPROVE requires organization authority, with scoped financial visibility and three-person separation. See [closure contract](../../backend/LOAN_CLOSURE.md).
+
 # Dynamic RBAC and record isolation
 
 V13 adds RECONCILIATION_VIEW and RECONCILIATION_MANAGE with no automatic grants. Reading bank source/matching data requires reconciliation, loan and repayment view permissions each covering the same loan group. Commands require organization-level reconciliation management; group-only management is insufficient. A canonical transaction's original importer cannot confirm its match, and overlap does not transfer provenance. Authorized unlinking withdraws an association without financial effect. Current scope/authority precedes replay. [V13 contract](../../backend/BANK_RECONCILIATION.md).

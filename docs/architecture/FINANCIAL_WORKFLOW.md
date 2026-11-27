@@ -1,3 +1,5 @@
+V18 supports formal full-settlement loan closure after zero approved scheduled dues, no unapplied/pending finance, complete imported bank/payment matching and independently confirmed bank-zero/charges/closure evidence. It writes no money, waiver or allocation and does not close the group. See [closure contract](../../backend/LOAN_CLOSURE.md).
+
 Current implementation addition: follow-up contact observations and missing-payment reports are retained through V14 revisions. They do not create payments or alter official ledger/due calculations. See [follow-up contract](../../backend/FOLLOWUPS.md).
 
 # Financial workflow and invariants

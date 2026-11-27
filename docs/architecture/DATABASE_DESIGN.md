@@ -1,3 +1,5 @@
+V18 adds retained closure requests, verification/proof pins, decisions and evidence/scans. Central blockers/fingerprints and immediate/deferred constraints enforce settled known obligations, independent participants, mandatory clean proof and atomic CLOSED status. Closed-loan repayment/reconciliation writes are sealed. See [closure contract](../../backend/LOAN_CLOSURE.md).
+
 V17 adds three read-only reporting views for loan facts, net approved installment balances and retained payment-submission status. It changes no financial records. Runtime receives SELECT only on reviewed views. See [operational report contract](../../backend/OPERATIONAL_REPORTS.md).
 
 V16 preserves V15 notices while adding source-kind/same-loan constraints for payment notices, immutable reminder enrolment revisions and append-only worker outcomes. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).

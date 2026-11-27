@@ -1,3 +1,5 @@
+V18 adds scoped loan closure eligibility, immutable request/history, independent verification/final Admin decisions and private bank-evidence APIs under /api/v1/loans/{loan}. See [loan closure contract](../../backend/LOAN_CLOSURE.md).
+
 V17 adds GET dashboard/operations, reports/loans and reports/payments, plus CSRF-protected POST loan/payment CSV exports. Every result intersects REPORT_VIEW and underlying group/financial scope; exports additionally intersect REPORT_EXPORT. See [operational report contract](../../backend/OPERATIONAL_REPORTS.md).
 
 V16 adds explicit reminder enrolment/history/attempt APIs and payment-reminder-runs; existing personal inbox records can reference a payment submission instead of an installment. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).

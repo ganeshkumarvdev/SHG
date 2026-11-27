@@ -1,3 +1,5 @@
+V18 adds org.shg.closure API/service/repository boundaries with shared private-file/scanner infrastructure and a scalar loan module contract. Financial eligibility/fingerprints are versioned database projections; no interest, waiver or allocation policy is added. See [closure contract](../../backend/LOAN_CLOSURE.md).
+
 V17 adds org.shg.reports API, service, repository and CSV domain packages plus authorization-owned report capability gating. Reports deliberately consume versioned cross-domain read projections; writes remain in source modules. See [report contract](../../backend/OPERATIONAL_REPORTS.md).
 
 V16 adds notification scheduling services/repository/API, authorization-owned delegation revalidation and a submissions-owned payment reminder projection that reuses existing verification/final-approval independence contracts. See [scheduled reminder contract](../../backend/SCHEDULED_REMINDERS.md).

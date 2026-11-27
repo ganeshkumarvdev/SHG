@@ -67,6 +67,171 @@ class RepaymentIntakeSecurityIT {
     record Draft(UUID id,UUID revision,long version) { }
     record Actor(UUID id,MockHttpSession session) { }
     record Grant(UUID group,Set<Permission> permissions) { }
+    // Only the Testcontainers owner can seed legacy closed states for pre-existing guard tests.
+    private void legacyClosedFixture(UUID loan,boolean version) {
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            jdbc.execute("ALTER TABLE shg_loans DISABLE TRIGGER loan_closure_transition_guard");
+            jdbc.update("UPDATE shg_loans SET status='CLOSED'"+(version?",version=version+1":"")+" WHERE id=?",loan);
+            jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            jdbc.execute("ALTER TABLE shg_loans ENABLE TRIGGER loan_closure_transition_guard");
+        });
+    }
+    record ClosureFixture(PostedFixture posted,String bankCsv,UUID bankTransaction,UUID bankMatch) { }
+    private ClosureFixture closureFixture() throws Exception {
+        var f=allocationFixture(today,true);var command=allocation(f);command.put("lines",List.of(Map.of("installmentId",f.first(),"amount","0.30")));command.put("unappliedAmount","0.00");
+        UUID plan=UUID.fromString(field(prepare(f,root,command,key(),201),"$.planId"));var admin=reversalAdmin(f.loan());
+        UUID batch=UUID.fromString(field(finalDecision(f,admin,finalCommand(plan,"APPROVED",1),key(),201),"$.ledgerBatchId"));
+        var posted=new PostedFixture(f,plan,batch,admin);String external="CLOSURE-"+key(),csv=paymentCsv(external);
+        bankImport(f.loan(),csv,0,201);UUID transaction=bankTransaction(f.loan(),external);var reconciler=reconciliationAdmin(f.loan());
+        UUID match=UUID.fromString(field(bankMatch(f.loan(),transaction,reconciler,bankMatchBody(batch,0),key(),201),"$.matchId"));
+        return new ClosureFixture(posted,csv,transaction,match);
+    }
+    private Actor closureVerifier(Loan loan) throws Exception { return actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.RECONCILIATION_VIEW,Permission.LOAN_CLOSURE_VIEW,Permission.LOAN_CLOSURE_VERIFY))); }
+    private Actor closureAdmin(Loan loan) throws Exception {
+        var admin=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.RECONCILIATION_VIEW,Permission.LOAN_CLOSURE_VIEW)));
+        organizationClosureApproval(admin.id());return admin;
+    }
+    private void organizationClosureApproval(UUID user) {
+        UUID role=UUID.randomUUID(),assignment=UUID.randomUUID();Timestamp from=Timestamp.from(Instant.now().minusSeconds(60));
+        jdbc.update("INSERT INTO roles(id,code,display_name) VALUES (?,?,'Closure Admin')",role,"R_"+key());jdbc.update("INSERT INTO role_permissions(role_id,permission_code) VALUES (?,'LOAN_CLOSURE_APPROVE')",role);
+        jdbc.update("INSERT INTO user_roles(id,user_id,role_id,valid_from,granted_by) VALUES (?,?,?,?,?)",assignment,user,role,from,rootId);
+        jdbc.update("INSERT INTO user_organization_assignments(id,user_role_id,valid_from,granted_by) VALUES (?,?,?,?)",UUID.randomUUID(),assignment,from,rootId);
+    }
+    private String closurePath(Loan loan) { return bankPath(loan)+"/closure-requests"; }
+    private Map<String,Object> closureRequest(int revision) { return new HashMap<>(Map.of("expectedRequestRevision",revision,"expectedLoanVersion",4,"bankClosureReference","Synthetic bank closure letter","bankClosureDate",today.toString(),"bankOutstandingAmount","0.00","reason","Request bank-supported loan closure")); }
+    private UUID requestClosure(Loan loan,int revision) throws Exception { return UUID.fromString(field(send(post(closurePath(loan)).header("Idempotency-Key",key()),root,closureRequest(revision),201),"$.requestId")); }
+    private UUID closureUpload(Loan loan,UUID request,MockHttpSession actor,int expected) throws Exception {
+        var result=mvc.perform(multipart(closurePath(loan)+"/"+request+"/evidence").file(new MockMultipartFile("file","bank-closure.png","image/png",png())).secure(true).session(actor)
+                .header("X-CSRF-TOKEN",csrf(actor)).header("Idempotency-Key",key()).param("expectedRequestRevision","1").param("reason","Attach bank closure evidence")).andExpect(status().is(expected)).andReturn();
+        return expected==202?UUID.fromString(field(result,"$.id")):null;
+    }
+    private UUID closureProof(Loan loan,UUID request) throws Exception {
+        UUID proof=closureUpload(loan,request,root,202);send(post(closurePath(loan)+"/"+request+"/evidence/"+proof+"/security-scan"),root,Map.of(),200);return proof;
+    }
+    private Map<String,Object> closureVerify(int revision,String verdict,List<UUID> proof) { return new HashMap<>(Map.of("expectedRequestRevision",revision,"verdict",verdict,"bankZeroBalanceConfirmed",true,"allChargesSettled",true,"bankStatementReconciled",true,"evidenceIds",proof,"reason","Independent bank closure evidence review")); }
+    private Map<String,Object> closureDecision(int revision,String verdict) { return new HashMap<>(Map.of("expectedRequestRevision",revision,"verdict",verdict,"bankZeroBalanceConfirmed",true,"allChargesSettled",true,"bankStatementReconciled",true,"reason","Final independent Admin bank closure decision")); }
+    private MvcResult verifyClosure(Loan loan,UUID request,MockHttpSession actor,Map<String,Object> command,String key,int status) throws Exception { return send(post(closurePath(loan)+"/"+request+"/verification-decisions").header("Idempotency-Key",key),actor,command,status); }
+    private MvcResult decideClosure(Loan loan,UUID request,MockHttpSession actor,Map<String,Object> command,String key,int status) throws Exception { return send(post(closurePath(loan)+"/"+request+"/approval-decisions").header("Idempotency-Key",key),actor,command,status); }
+    @Test void closureRequiresBankProofIndependentVerifierAndFinalAdminWithoutChangingMoneyOrGroup() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var verifier=closureVerifier(loan);var admin=closureAdmin(loan);
+        var eligibility=read(bankPath(loan)+"/closure-eligibility",root,200);assertTrue(((List<?>)JsonPath.read(body(eligibility),"$.blockers")).isEmpty());
+        long money=jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class);String groupStatus=jdbc.queryForObject("SELECT status FROM shg_groups WHERE id=?",String.class,loan.group());
+        UUID request=requestClosure(loan,0),proof=closureProof(loan,request);String verifyKey=key(),approveKey=key();var verification=closureVerify(1,"VERIFIED",List.of(proof));
+        var reviewed=verifyClosure(loan,request,verifier.session(),verification,verifyKey,201);
+        assertEquals("ACTIVE",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
+        var decision=closureDecision(1,"APPROVED");var closed=decideClosure(loan,request,admin.session(),decision,approveKey,201);
+        assertEquals("CLOSED",field(closed,"$.loanStatus"));assertEquals(5,jdbc.queryForObject("SELECT version FROM shg_loans WHERE id=?",Integer.class,loan.id()));
+        assertEquals(body(closed),body(decideClosure(loan,request,admin.session(),decision,approveKey,201)));
+        assertEquals(body(reviewed),body(verifyClosure(loan,request,verifier.session(),verification,verifyKey,201)));
+        assertEquals(groupStatus,jdbc.queryForObject("SELECT status FROM shg_groups WHERE id=?",String.class,loan.group()));assertEquals(money,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class));
+        var finance=read(bankPath(loan)+"/financial-summary",root,200);assertEquals("0.00",field(finance,"$.scheduledUnpaidTotal"));assertEquals(Boolean.FALSE,JsonPath.read(body(finance),"$.bankReconciled"));
+        mvc.perform(get(closurePath(loan)+"/"+request+"/evidence/"+proof+"/content").secure(true).session(admin.session())).andExpect(status().isOk()).andExpect(header().string("X-Content-Type-Options","nosniff"));
+        bankImport(loan,f.bankCsv()+"\n",1,409);bankUnlink(loan,f.bankTransaction(),f.bankMatch(),root,1,key(),409);
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE shg_loans SET status='ACTIVE',version=version+1 WHERE id=?",loan.id()));
+        assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM loan_closure_decisions WHERE request_id=?",request));
+        assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO repayment_drafts(id,loan_id,created_by) VALUES (?,?,?)",UUID.randomUUID(),loan.id(),rootId));
+    }
+    @Test void closureEligibilityBlocksUnpaidUnappliedAndUnmatchedFinancialActivity() throws Exception {
+        var p=postedFixture(false);var loan=p.source().loan();var eligibility=read(bankPath(loan)+"/closure-eligibility",root,200);
+        var blockers=(List<?>)JsonPath.read(body(eligibility),"$.blockers");assertTrue(blockers.contains("SCHEDULE_UNPAID"));assertTrue(blockers.contains("UNAPPLIED_RECEIPTS"));assertTrue(blockers.contains("UNMATCHED_LEDGER_EVENTS"));
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,closureRequest(0),409);
+        assertThrows(DataAccessException.class,()->jdbc.update("UPDATE shg_loans SET status='CLOSED',version=version+1 WHERE id=?",loan.id()));
+        var f=closureFixture();var settled=f.posted().source().loan();requestReversal(f.posted());
+        assertTrue(((List<?>)JsonPath.read(body(read(bankPath(settled)+"/closure-eligibility",root,200)),"$.blockers")).contains("PAYMENT_REVERSAL_PENDING"));
+        send(post(closurePath(settled)).header("Idempotency-Key",key()),root,closureRequest(0),409);
+    }
+    @Test void closureProofQuarantineOwnershipAndThreePersonApprovalAreEnforced() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var verifier=closureVerifier(loan);var admin=closureAdmin(loan);UUID request=requestClosure(loan,0);
+        closureUpload(loan,request,verifier.session(),404);UUID proof=closureUpload(loan,request,root,202);
+        verifyClosure(loan,request,root,closureVerify(1,"VERIFIED",List.of(proof)),key(),403);
+        verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),key(),409);
+        send(post(closurePath(loan)+"/"+request+"/evidence/"+proof+"/security-scan"),root,Map.of(),200);
+        var unconfirmed=closureVerify(1,"VERIFIED",List.of(proof));unconfirmed.put("allChargesSettled",false);verifyClosure(loan,request,verifier.session(),unconfirmed,key(),409);
+        verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof,proof)),key(),400);
+        verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),key(),201);
+        decideClosure(loan,request,root,closureDecision(1,"APPROVED"),key(),403);organizationClosureApproval(verifier.id());
+        decideClosure(loan,request,verifier.session(),closureDecision(1,"APPROVED"),key(),403);
+        var groupOnly=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.RECONCILIATION_VIEW,Permission.LOAN_CLOSURE_VIEW,Permission.LOAN_CLOSURE_APPROVE)));
+        decideClosure(loan,request,groupOnly.session(),closureDecision(1,"APPROVED"),key(),403);
+        var missing=closureDecision(1,"APPROVED");missing.put("bankZeroBalanceConfirmed",false);decideClosure(loan,request,admin.session(),missing,key(),409);
+        var other=loan();var outsider=actor(new Grant(other.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.RECONCILIATION_VIEW,Permission.LOAN_CLOSURE_VIEW)));
+        read(closurePath(loan)+"/"+request,outsider.session(),404);read(closurePath(other)+"/"+request,root,404);
+    }
+    @Test void closureFinancialFingerprintRejectsNewBankFactsAndRetainsRejectedRevisions() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var verifier=closureVerifier(loan);var admin=closureAdmin(loan);
+        UUID request=requestClosure(loan,0),proof=closureProof(loan,request);bankImport(loan,f.bankCsv()+"\n",1,201);
+        verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),key(),409);
+        verifyClosure(loan,request,verifier.session(),closureVerify(1,"REJECTED",List.of()),key(),201);
+        UUID second=requestClosure(loan,1);
+        var uploaded=mvc.perform(multipart(closurePath(loan)+"/"+second+"/evidence").file(new MockMultipartFile("file","new-bank-closure.png","image/png",png())).secure(true).session(root)
+                .header("X-CSRF-TOKEN",csrf(root)).header("Idempotency-Key",key()).param("expectedRequestRevision","2").param("reason","Fresh bank closure evidence")).andExpect(status().isAccepted()).andReturn();
+        UUID secondProof=UUID.fromString(field(uploaded,"$.id"));send(post(closurePath(loan)+"/"+second+"/evidence/"+secondProof+"/security-scan"),root,Map.of(),200);
+        verifyClosure(loan,second,verifier.session(),closureVerify(2,"VERIFIED",List.of(secondProof)),key(),201);
+        bankImport(loan,f.bankCsv()+"\n\n",2,201);decideClosure(loan,second,admin.session(),closureDecision(2,"APPROVED"),key(),409);
+        decideClosure(loan,second,admin.session(),closureDecision(2,"REJECTED"),key(),201);
+        mvc.perform(get(closurePath(loan)).secure(true).session(root)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        assertEquals("ACTIVE",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
+    }
+    @Test void closureAuditFailuresRollBackVerificationApprovalAndLoanState() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var verifier=closureVerifier(loan);var admin=closureAdmin(loan);UUID request=requestClosure(loan,0),proof=closureProof(loan,request);
+        String verifyKey=key();rejectAudit("LOAN_CLOSURE_VERIFICATION_VERIFIED");
+        try { verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),verifyKey,500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM loan_closure_verifications WHERE request_id=?",Integer.class,request));
+        verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),verifyKey,201);
+        String approveKey=key();rejectAudit("LOAN_CLOSURE_APPROVED");
+        try { decideClosure(loan,request,admin.session(),closureDecision(1,"APPROVED"),approveKey,500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM loan_closure_decisions WHERE request_id=?",Integer.class,request));assertEquals("ACTIVE",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
+        decideClosure(loan,request,admin.session(),closureDecision(1,"APPROVED"),approveKey,201);
+    }
+    @Test void closureRejectsExternalDuesFutureDatesAndPendingIntakeEvenWhenScheduledDuesAreZero() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var command=closureRequest(0);command.put("bankOutstandingAmount","0.01");
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,command,409);command=closureRequest(0);command.put("bankClosureDate",today.plusDays(1).toString());
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,command,400);command=closureRequest(0);command.put("expectedLoanVersion",3);
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,command,409);
+        command=closureRequest(0);command.put("bankClosureDate",today.minusDays(1).toString());
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,command,409);
+        draft(loan,root);assertTrue(((List<?>)JsonPath.read(body(read(bankPath(loan)+"/closure-eligibility",root,200)),"$.blockers")).contains("UNRESOLVED_REPAYMENT"));
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,closureRequest(0),409);
+    }
+    @Test void concurrentClosureDecisionsCommitExactlyOneOutcome() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var verifier=closureVerifier(loan);var first=closureAdmin(loan);var second=closureAdmin(loan);
+        UUID request=requestClosure(loan,0),proof=closureProof(loan,request);verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),key(),201);
+        String firstToken=csrf(first.session()),secondToken=csrf(second.session());var start=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->{start.await();return mvc.perform(post(closurePath(loan)+"/"+request+"/approval-decisions").secure(true).session(first.session()).header("X-CSRF-TOKEN",firstToken).header("Idempotency-Key",key()).contentType("application/json").content(json.writeValueAsString(closureDecision(1,"APPROVED")))).andReturn().getResponse().getStatus();});
+            var b=pool.submit(()->{start.await();return mvc.perform(post(closurePath(loan)+"/"+request+"/approval-decisions").secure(true).session(second.session()).header("X-CSRF-TOKEN",secondToken).header("Idempotency-Key",key()).contentType("application/json").content(json.writeValueAsString(closureDecision(1,"REJECTED")))).andReturn().getResponse().getStatus();});
+            start.countDown();assertEquals(Set.of(201,409),new HashSet<>(List.of(a.get(25,TimeUnit.SECONDS),b.get(25,TimeUnit.SECONDS))));
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM loan_closure_decisions WHERE request_id=?",Integer.class,request));
+    }
+    @Test void closureEvidenceRollbackAndPostScanReauthorizationKeepProofPrivate() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var requester=actor(new Grant(loan.group(),Set.of(Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW,Permission.RECONCILIATION_VIEW,Permission.LOAN_CLOSURE_VIEW,Permission.LOAN_CLOSURE_REQUEST)));
+        UUID request=UUID.fromString(field(send(post(closurePath(loan)).header("Idempotency-Key",key()),requester.session(),closureRequest(0),201),"$.requestId"));
+        long filesBefore;try(var files=Files.list(FILES)) { filesBefore=files.count(); }
+        rejectAudit("CLOSURE_EVIDENCE_UPLOADED");
+        try { closureUpload(loan,request,requester.session(),500); } finally { restoreAudit(); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM loan_closure_evidence WHERE request_id=?",Integer.class,request));
+        try(var files=Files.list(FILES)) { assertEquals(filesBefore,files.count()); }
+        UUID proof=closureUpload(loan,request,requester.session(),202);
+        SCAN_HOOK.set(()->jdbc.update("UPDATE user_roles SET revoked_at=now() WHERE user_id=?",requester.id()));
+        send(post(closurePath(loan)+"/"+request+"/evidence/"+proof+"/security-scan"),requester.session(),Map.of(),404);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM loan_closure_evidence_scans WHERE evidence_id=?",Integer.class,proof));
+        read(closurePath(loan)+"/"+request+"/evidence/"+proof+"/content",root,409);
+    }
+    @Test void databaseClosureCompletenessRejectsMissingProofAndNonAtomicStatusChanges() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();var verifier=closureVerifier(loan);var admin=closureAdmin(loan);UUID request=requestClosure(loan,0),proof=closureProof(loan,request);
+        var missingProof=assertThrows(RuntimeException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            jdbc.update("INSERT INTO loan_closure_verifications(id,request_id,verdict,bank_zero_confirmed,charges_settled,bank_reconciled,reviewed_by,reviewed_at,reason) VALUES (?,?,'VERIFIED',true,true,true,?,CURRENT_TIMESTAMP,'Incomplete direct SQL proof')",UUID.randomUUID(),request,verifier.id());
+        }));
+        assertTrue(org.springframework.core.NestedExceptionUtils.getMostSpecificCause(missingProof).getMessage().contains("proof is incomplete"));
+        UUID verification=UUID.fromString(field(verifyClosure(loan,request,verifier.session(),closureVerify(1,"VERIFIED",List.of(proof)),key(),201),"$.eventId"));
+        var notClosed=assertThrows(RuntimeException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            jdbc.update("INSERT INTO loan_closure_decisions(id,request_id,loan_id,verification_id,verdict,bank_zero_confirmed,charges_settled,bank_reconciled,decided_by,decided_at,reason) VALUES (?,?,?,?,'APPROVED',true,true,true,?,CURRENT_TIMESTAMP,'Incomplete direct SQL closure')",UUID.randomUUID(),request,loan.id(),verification,admin.id());
+        }));
+        assertTrue(org.springframework.core.NestedExceptionUtils.getMostSpecificCause(notClosed).getMessage().contains("atomically close"));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM loan_closure_decisions WHERE request_id=?",Integer.class,request));
+        assertEquals("ACTIVE",jdbc.queryForObject("SELECT status FROM shg_loans WHERE id=?",String.class,loan.id()));
+    }
     private Actor reportReader(Loan loan,boolean export) throws Exception {
         var permissions=EnumSet.of(Permission.REPORT_VIEW,Permission.GROUP_VIEW,Permission.LOAN_VIEW,Permission.REPAYMENT_VIEW);
         if(export) { permissions.add(Permission.REPORT_EXPORT); }return actor(new Grant(loan.group(),permissions));
@@ -373,7 +538,7 @@ class RepaymentIntakeSecurityIT {
                     Permission.BANK_MANAGE,Permission.LOAN_CREATE,Permission.LOAN_VIEW,Permission.LOAN_UPDATE,
                     Permission.REPAYMENT_RECORD,Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT,
                     Permission.LOAN_APPROVE,Permission.LOAN_SCHEDULE_MANAGE,Permission.REPAYMENT_ALLOCATE,Permission.REPAYMENT_APPROVE,Permission.REPAYMENT_REVERSE,
-                    Permission.RECONCILIATION_MANAGE,Permission.RECONCILIATION_VIEW,Permission.REMINDER_SEND));
+                    Permission.RECONCILIATION_MANAGE,Permission.RECONCILIATION_VIEW,Permission.REMINDER_SEND,Permission.LOAN_CLOSURE_VIEW,Permission.LOAN_CLOSURE_VERIFY,Permission.LOAN_CLOSURE_REQUEST,Permission.LOAN_CLOSURE_APPROVE));
             var session=login("repayment-admin",TEMP);
             send(post("/api/v1/auth/password-changes"),session,Map.of("currentPassword",TEMP,"newPassword",PASSWORD),204);
         }
@@ -438,7 +603,7 @@ class RepaymentIntakeSecurityIT {
     }
     @Test void cancellationIsRetainedAndCanBeReplayedEvenAfterLoanClosure() throws Exception {
         Loan loan=loan(); Draft draft=draft(loan,root);
-        jdbc.update("UPDATE shg_loans SET status='CLOSED' WHERE id=?",loan.id());
+        legacyClosedFixture(loan.id(),false);
         String key=key(); var command=Map.of("expectedVersion",draft.version(),"reason","Duplicate intake abandoned");
         var first=send(post("/api/v1/repayment-drafts/"+draft.id()+"/cancellation").header("Idempotency-Key",key),root,command,200);
         assertEquals(body(first),body(send(post("/api/v1/repayment-drafts/"+draft.id()+"/cancellation").header("Idempotency-Key",key),root,command,200)));
@@ -581,7 +746,7 @@ class RepaymentIntakeSecurityIT {
             assertTrue(started.await(5,TimeUnit.SECONDS));
             // An unrelated guarded mutation must finish while the scanner is still waiting.
             pool.submit(()->draft(loan,root)).get(5,TimeUnit.SECONDS);
-            jdbc.update("UPDATE user_group_assignments SET valid_to=CURRENT_TIMESTAMP WHERE user_role_id IN (SELECT id FROM user_roles WHERE user_id=?)",author.id());
+            jdbc.update("UPDATE user_roles SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=?",author.id());
             release.countDown(); scanning.get(5,TimeUnit.SECONDS);
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM repayment_evidence_scan_results WHERE evidence_id=?",Integer.class,id));
         } finally { release.countDown(); SCAN_HOOK.set(null); pool.shutdownNow(); }
@@ -758,13 +923,14 @@ class RepaymentIntakeSecurityIT {
     }
     record AllocationFixture(Loan loan,Draft draft,UUID submission,UUID first,UUID future,UUID receipt) { }
     private AllocationFixture allocationFixture() throws Exception { return allocationFixture(today); }
-    private AllocationFixture allocationFixture(LocalDate firstDue) throws Exception {
+    private AllocationFixture allocationFixture(LocalDate firstDue) throws Exception { return allocationFixture(firstDue,false); }
+    private AllocationFixture allocationFixture(LocalDate firstDue,boolean closure) throws Exception {
         Loan loan=loan();
         UUID setting=UUID.fromString(field(send(post("/api/v1/loans/"+loan.id()+"/allocation-settings").header("Idempotency-Key",key()),root,
                 Map.of("mode","MANUAL","expectedVersion",1,"reason","Synthetic bank policy"),201),"$.settingId"));
         UUID schedule=UUID.fromString(field(send(post("/api/v1/loans/"+loan.id()+"/schedule-versions").header("Idempotency-Key",key()),root,
                 Map.of("termsVersionId",loan.terms(),"effectiveFrom",today.toString(),"sourceReference","Synthetic approved bank schedule","expectedVersion",2,
-                        "installments",List.of(Map.of("installmentNumber",1,"dueDate",firstDue.toString(),"total","0.20"),Map.of("installmentNumber",2,"dueDate",today.plusDays(30).toString(),"total","0.50")),"reason","Synthetic bank schedule"),201),"$.versionId"));
+                        "installments",List.of(Map.of("installmentNumber",1,"dueDate",firstDue.toString(),"total",closure?"0.30":"0.20"),Map.of("installmentNumber",2,"dueDate",today.plusDays(30).toString(),"total",closure?"0.00":"0.50")),"reason","Synthetic bank schedule"),201),"$.versionId"));
         send(post("/api/v1/loans/"+loan.id()+"/approvals").header("Idempotency-Key",key()),root,Map.of("termsVersionId",loan.terms(),"scheduleVersionId",schedule,
                 "allocationSettingId",setting,"expectedVersion",3,"reason","Synthetic Admin approval"),201);
         Draft draft=draft(loan,root);UUID receipt=clean(draft);UUID source=UUID.fromString(field(submit(draft,List.of(receipt),key(),201),"$.submissionId"));
@@ -1213,7 +1379,7 @@ class RepaymentIntakeSecurityIT {
     }
     @Test void closedLoanBlocksReversalPostingButStillAllowsIndependentRejection() throws Exception {
         var p=postedFixture(false);UUID request=requestReversal(p),proof=cleanReversal(p,request,1);
-        jdbc.update("UPDATE shg_loans SET status='CLOSED',version=version+1 WHERE id=?",p.source().loan().id());
+        legacyClosedFixture(p.source().loan().id(),true);
         requestReversal(p,root,1,key(),409);decideReversal(p,request,p.admin(),reversalDecision("APPROVED",1,List.of(proof)),key(),409);
         decideReversal(p,request,p.admin(),reversalDecision("REJECTED",1,List.of()),key(),201);
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_reversals WHERE original_batch_id=?",Integer.class,p.batch()));

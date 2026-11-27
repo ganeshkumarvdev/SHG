@@ -19,8 +19,11 @@ public class LoanReconciliationDirectory {
         loans.require(context,loan,Permission.RECONCILIATION_VIEW);loans.require(context,loan,Permission.LOAN_VIEW);loans.require(context,loan,Permission.REPAYMENT_VIEW);
     }
     public UUID approved(Context context,UUID loan,boolean lock) {
-        return jdbc.query("SELECT a.id FROM loan_approvals a JOIN shg_loans l ON l.id=a.loan_id WHERE l.id=:loan"+(lock?" FOR UPDATE OF l":""),
-                context.parameters().addValue("loan",loan),(rs,n)->rs.getObject(1,UUID.class)).stream().findFirst()
+        record Approved(UUID id,String status) { }
+        var approved=jdbc.query("SELECT a.id,l.status FROM loan_approvals a JOIN shg_loans l ON l.id=a.loan_id WHERE l.id=:loan"+(lock?" FOR UPDATE OF l":""),
+                context.parameters().addValue("loan",loan),(rs,n)->new Approved(rs.getObject(1,UUID.class),rs.getString(2))).stream().findFirst()
                 .orElseThrow(()->new ApiException(409,"APPROVED_LOAN_REQUIRED","Import only against the identified Admin-approved loan."));
+        if(lock && approved.status().equals("CLOSED")) { throw new ApiException(409,"LOAN_RECONCILIATION_CLOSED","Closed-loan reconciliation is sealed; history remains available."); }
+        return approved.id();
     }
 }

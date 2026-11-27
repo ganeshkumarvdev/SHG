@@ -1,3 +1,5 @@
+V18 seals bank import/match/unlink writes after formal loan closure; authorized historical reads and non-writing previews remain available. A separately verified bank closure document and independent final Admin attestation can support closure without claiming this payment-only CSV certifies a bank GL/principal balance. See [loan closure contract](LOAN_CLOSURE.md).
+
 # Bank-statement payment matching — V13
 
 V13 implements normalized loan-payment CSV preview/import, immutable bank facts and overlap provenance, duplicate/conflict checks, independent Admin matching, retained unlink/relink history, unmatched queues and period/timing summaries. **It never posts or adjusts money and never certifies a bank principal/closing balance.** Existing payment approvals, allocations, reversals and financial projections remain unchanged by reconciliation actions.
