@@ -1,0 +1,7 @@
+# Build first: npm ci --prefix frontend && npm run build --prefix frontend
+# Use with: docker compose -f compose.yml -f compose.frontend.yml up -d nginx
+services:
+  nginx:
+    volumes:
+      - ./ops/nginx/frontend.conf:/etc/nginx/nginx.conf:ro
+      - ./frontend/dist/namma-shg/browser:/usr/share/nginx/html:ro

@@ -1,3 +1,5 @@
+Frontend integration adds `GET /api/v1/auth/capabilities`. It returns only the current authenticated account's effective permission/scope grants and an `asOf` timestamp, with `Cache-Control: no-store`. Disabled roles and expired, future or revoked assignments are excluded. `validUntil` is the earliest role/scope expiry. Account activation, password-change and authorization-version checks remain mandatory. This endpoint supplies navigation hints; it does not authorize any resource or bypass group scope, organization authority or actor independence. No schema migration or authentication-stack change is involved.
+
 V19 implements assisted password recovery; the older reset-pending note below is superseded only for the explicit operator handoff mechanism. Verified contact delivery, MFA and emergency recovery remain pending. See [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md).
 
 # Account, session and administration foundation

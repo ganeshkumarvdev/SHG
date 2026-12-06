@@ -18,3 +18,18 @@ updates:
     ignore:
       - dependency-name: eclipse-temurin
         versions: ['>=18']
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '@angular/*'
+        versions: ['>=22']
+      - dependency-name: typescript
+        versions: ['>=6']
+      - dependency-name: vitest
+        versions: ['>=5']
+    groups:
+      angular-21:
+        patterns: ['@angular/*']
+        update-types: [minor, patch]

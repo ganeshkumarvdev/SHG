@@ -1,7 +1,7 @@
 # SHG frontend implementation plan
 
 Created: 2026-12-06.
-Status: planning; implementation has not started.
+Status: release-one frontend implementation and automated verification completed; client UAT and production release acceptance remain. See planfinishfrontend.md for actual evidence.
 
 ## 1. Approved direction and version decision
 
@@ -17,18 +17,21 @@ References checked during planning:
 - [WCAG contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
 - [Noto Sans Tamil](https://notofonts.github.io/noto-docs/specimen/NotoSansTamil/)
 
-## 2. Decisions awaiting user answers
+## 2. Confirmed release-one decisions
 
-These questions have been presented before implementation. Recommended values below are proposals, not submitted answers.
+Confirmed by the user on 2026-12-06:
 
-| Decision | Proposed default | Confirmation |
-|---|---|---|
-| Release scope | All currently implemented backend features; defer unfinished backend flows and Member self-service | Pending |
-| Product name/logo | SHG Management; temporary text wordmark | Pending |
-| Offline policy | Application assets only; financial data/actions require connectivity | Pending |
-| Language/theme | English initially, Tamil switch available; Swiss deep-blue/light theme | Pending |
+| Decision | Confirmed requirement |
+|---|---|
+| Release scope | Complete the frontend for currently implemented backend workflows; keep unsupported backend features and Member self-service deferred |
+| Product name | **NammaSHG** |
+| Logo | Simple group of women holding hands; clearly recognizable people, not an abstract bell/paw-shaped mark |
+| Connectivity | Online-only release; no offline financial workspace or queued actions |
+| Languages | English initially, with a Tamil toggle |
+| Themes | Both light and dark, with a visible toggle |
+| Visual quality | Restrained banking-application design: structured layouts, clear typography, readable figures, minimal decoration |
 
-Do not present placeholder branding or unconfirmed offline capabilities as final requirements. If Member self-service or offline financial entry is requested, first identify the missing backend, isolation, storage and synchronization contracts; do not simulate those features.
+No email/SMS flows are included. Do not create mock success paths for deferred backend functionality. Tamil identity is expressed through the NammaSHG name and Tamil interface; the logo remains a simple, legible women-led group symbol.
 
 ## 3. Design system
 
@@ -48,6 +51,12 @@ Use the installed `frontend-design` skill's Swiss anchor: white/neutral surfaces
 | Mobile controls | Aim for at least 48px touch areas |
 
 Check actual colour pairs and interactive states against WCAG 2.2 AA. Include visible keyboard focus, meaningful labels, keyboard operation, text alternatives and status text/icons alongside colours. Use a consistent real SVG icon set, not Unicode substitutes. Respect reduced-motion settings. No invented people, balances, transactions or analytics presented as live data.
+
+Light/dark themes must both meet accessibility targets. Dark tokens: page #101820, surface #17232F, text #F3F6FA, secondary text #B2BECC, divider #35495E, action/focus #8CAEFF. Use a legible dark foreground on pale action buttons. Keep financial statuses distinct with text and icons. User requirements for a usable dark theme take precedence over the light-only examples in the design skill. Avoid ornamental gradients, glass panels, oversized marketing headings, decorative charts, excessive cards and stock imagery on financial working screens.
+
+Language and theme controls must preserve active form state. Persist only whitelisted, non-sensitive locale/theme preferences on the device; never credentials, permission snapshots, financial records or document bytes. Cross-device preference synchronization requires a suitable backend contract and is not claimed here.
+
+Brand assets and the review board are in `docs/branding/`. The current mark is a true SVG contour tracing of the user-supplied group-and-supporting-hands artwork; the earlier redrawn concepts were rejected. Reuse the reviewed SVG files rather than generating unrelated icons.
 
 The signature workflow element is a repayment timeline: Draft -> Submitted -> Verified -> Admin approved. Receipt upload/security scanning is shown separately from human verification and final financial approval. Dashboard emphasis is actionable work, with real backend metrics and honest empty/loading/error states.
 
@@ -141,15 +150,15 @@ Menus and actions must follow capabilities, scope, current lifecycle and contrib
 - Recheck/refetch current versions and facts before retrying conflicted changes. Do not silently overwrite another user's update.
 - No automatic financial-command retries, interest calculations, account activation, self-approval or closure based on zero alone.
 
-## 8. PWA policy proposed for release one
+## 8. Confirmed online-only PWA policy for release one
 
 Provide a manifest, appropriate icons, install guidance, HTTPS service-worker registration, version-update handling and an explicit connection indicator. Verify Android Chrome, iPhone Safari and desktop browser behavior; do not promise identical install prompts across platforms.
 
-Cache only public application assets, translations and self-hosted fonts. Exclude `/api`, authenticated JSON, receipts, bank documents and exports from service-worker caching. Offline screens must clearly explain unavailable server data, never show fabricated zeros or imply that a financial action succeeded. Do not queue payments/uploads/approvals in background sync. Preserve an interrupted form in memory where safe and warn before navigation; offline persistent drafts require a separate approved design.
+The application requires connectivity; do not advertise an offline workspace. Cache only public application assets, translations and self-hosted fonts for loading/install performance. Exclude `/api`, authenticated JSON, receipts, bank documents and exports from service-worker caching. Offline screens must clearly explain unavailable server data, never show fabricated zeros or imply that a financial action succeeded. Do not queue payments/uploads/approvals in background sync. Preserve an interrupted form in memory where safe and warn before navigation; offline persistent drafts require a separate approved design.
 
 ## 9. Implementation milestones
 
-1. Resolve pending decisions; verify/install pinned Angular 21 tooling; create `planfinishfrontend.md` at the actual start of implementation.
+1. Record the confirmed decisions and branding; maintain `planfinishfrontend.md` from the branding implementation start, then verify/install pinned Angular 21 tooling.
 2. Establish design tokens and representative desktop dashboard/mobile loan/mobile payment screens, using real API data when available and clearly labelled development fixtures otherwise.
 3. Complete responsive shell, localization, authentication, CSRF and the minimal capability integration.
 4. Implement geography, group/member, bank/branch and user/role/assignment administration.
@@ -194,8 +203,8 @@ At implementation start, create `planfinishfrontend.md` with:
 - Actual commands/test results and environment limitations.
 - API gaps, external dependencies, remaining work and next executable step.
 
-Keep the progress file accurate throughout the work; checked/verified items need evidence. Do not create it now as a false indication that coding has started.
+Keep the progress file accurate throughout the work; checked/verified items need evidence. Distinguish branding work from Angular scaffolding and functional implementation; do not mark application modules complete because assets exist.
 
-Suggested start instruction after answering the pending questions:
+Suggested instruction for the remaining application implementation:
 
 > Start the complete frontend using frontendplan.md and my confirmed answers. Create planfinishfrontend.md, implement every agreed module against the backend, run the required checks, and keep working without waiting for repeated next commands. Record any genuine blockers and do not mark unfinished work complete.

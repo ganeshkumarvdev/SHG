@@ -27,6 +27,9 @@ def main() -> None:
                        SHG_IMAGE_TAG=identifier, SHG_BOOTSTRAP_LOGIN="smoke-admin", SHG_EVIDENCE_SCANNER_HOST="", SHG_REMINDERS_SCHEDULER_ENABLED="true", SHG_REMINDERS_WORKER_DELAY_MS="1000")
     command = ["docker", "compose", "--project-name", project, "-f", str(ROOT / "compose.yml")]
 
+    if os.environ.get("SHG_FRONTEND_SMOKE", "").lower() == "true":
+        command.extend(["-f", str(ROOT / "compose.frontend.yml")])
+
     def compose(*arguments, check=True):
         result = subprocess.run(command + list(arguments), cwd=ROOT, env=environment,
                                 text=True, capture_output=True, timeout=420)
@@ -325,6 +328,12 @@ def main() -> None:
         browser = admin_browser
         if sql("SELECT count(*) FROM audit_logs WHERE action='PASSWORD_RESET_COMPLETED'") != "1":
             raise AssertionError("Recovery credential rotation was not audited")
+        if os.environ.get("SHG_FRONTEND_SMOKE", "").lower() == "true":
+            result = subprocess.run(["node", "tools/runtime-smoke.mjs"], cwd=ROOT / "frontend",
+                                    env=dict(os.environ, SHG_FRONTEND_URL=base), text=True, capture_output=True, timeout=180)
+            if result.returncode:
+                raise RuntimeError("Frontend browser acceptance failed:\n" + result.stdout[-2000:] + result.stderr[-3000:])
+            print(result.stdout.strip())
         # Readiness must actually depend on PostgreSQL, not only an open HTTP socket.
         compose("stop", "db")
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)

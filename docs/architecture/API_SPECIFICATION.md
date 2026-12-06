@@ -1,3 +1,5 @@
+Frontend integration: `GET /api/v1/auth/capabilities` is implemented for the current session only. Response: `{ asOf, grants: [{ permission, scopeKind, scopeId, includeDescendants, validUntil }] }`. All data is computed under the security-policy shared lock; account freshness and dated role/scope effectiveness are rechecked. The response is `no-store`. It is a coarse navigation hint, never an action-eligibility or cross-group authorization contract.
+
 V19 adds organization-authorized POST user password-reset-grants/revocation and a CSRF-protected unauthenticated POST auth/password-resets redemption endpoint. No public username reset-request or token retrieval route is exposed. See [recovery contract](../../backend/ACCOUNT_RECOVERY.md).
 
 V18 adds scoped loan closure eligibility, immutable request/history, independent verification/final Admin decisions and private bank-evidence APIs under /api/v1/loans/{loan}. See [loan closure contract](../../backend/LOAN_CLOSURE.md).

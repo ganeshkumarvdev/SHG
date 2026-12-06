@@ -68,6 +68,41 @@ class AccountSecurityIT {
         root = login(ROOT, PASSWORD);
     }
 
+    @Test void currentCapabilitiesArePrivateAndNeverIncludeOtherUsersGrants() throws Exception {
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(root))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.grants[?(@.permission == 'ROLE_MANAGE')].scopeKind").value(org.hamcrest.Matchers.hasItem("ORGANIZATION")))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+        String login = "caps-" + UUID.randomUUID(); createUser(login);
+        var ordinary = readyUser(login);
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(ordinary))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.grants").isEmpty());
+    }
+
+    @Test void currentCapabilitiesFilterFutureExpiredDisabledAndRevokedAssignments() throws Exception {
+        String login = "caps-" + UUID.randomUUID(); UUID user = createUser(login); readyUser(login);
+        UUID role = createRole();
+        mutate(put("/api/v1/roles/" + role + "/permissions"), root,
+                Map.of("permissions", Set.of("GROUP_VIEW"), "expectedVersion", 0, "reason", "Navigation scope test"), 200);
+        var grant = mutate(post("/api/v1/users/" + user + "/role-assignments"), root,
+                Map.of("roleId", role, "scopeKind", "ORGANIZATION", "reason", "Navigation scope test"), 201);
+        UUID assignment = UUID.fromString(field(grant, "$.id"));
+        var session = login(login, PASSWORD);
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.grants.length()").value(1))
+                .andExpect(jsonPath("$.grants[0].permission").value("GROUP_VIEW"));
+        jdbc.update("UPDATE roles SET enabled=false WHERE id=?", role);
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(session)).andExpect(jsonPath("$.grants").isEmpty());
+        jdbc.update("UPDATE roles SET enabled=true WHERE id=?", role);
+        jdbc.update("UPDATE user_roles SET valid_from=CURRENT_TIMESTAMP+INTERVAL '1 day' WHERE id=?", assignment);
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(session)).andExpect(jsonPath("$.grants").isEmpty());
+        jdbc.update("UPDATE user_roles SET valid_from=CURRENT_TIMESTAMP-INTERVAL '2 days', valid_to=CURRENT_TIMESTAMP-INTERVAL '1 day' WHERE id=?", assignment);
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(session)).andExpect(jsonPath("$.grants").isEmpty());
+        jdbc.update("UPDATE user_roles SET valid_to=NULL, revoked_at=CURRENT_TIMESTAMP WHERE id=?", assignment);
+        mvc.perform(get("/api/v1/auth/capabilities").secure(true).session(session)).andExpect(jsonPath("$.grants").isEmpty());
+    }
+
     @Test void csrfProtectsLoginAndCredentialsAreNotEnumerated() throws Exception {
         mvc.perform(post("/api/v1/auth/login").secure(true).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("login", ROOT, "password", PASSWORD))))
