@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"shg.security.login-account-limit=1000", "shg.security.login-address-limit=10000"})
+@SpringBootTest(properties = {"shg.security.login-account-limit=1000", "shg.security.login-address-limit=10000", "shg.security.reset-key-limit=1000", "shg.security.reset-address-limit=10000"})
 @AutoConfigureMockMvc
 @Testcontainers
 class AccountSecurityIT {
@@ -49,6 +49,7 @@ class AccountSecurityIT {
         properties.add("spring.datasource.username", POSTGRES::getUsername);
         properties.add("spring.datasource.password", POSTGRES::getPassword);
     }
+    @Autowired org.springframework.context.ApplicationContext context;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired BootstrapAccountService bootstrap;
@@ -59,7 +60,7 @@ class AccountSecurityIT {
 
     @BeforeEach void administrator() throws Exception {
         if (Integer.valueOf(0).equals(jdbc.queryForObject("SELECT count(*) FROM users", Integer.class))) {
-            bootstrap.initialize(ROOT, TEMPORARY, Set.of(Permission.GROUP_VIEW, Permission.LOAN_VIEW));
+            bootstrap.initialize(ROOT, TEMPORARY, Set.of(Permission.GROUP_VIEW, Permission.LOAN_VIEW, Permission.PASSWORD_RESET_ISSUE));
             var first = login(ROOT, TEMPORARY);
             mutate(post("/api/v1/auth/password-changes"), first,
                     Map.of("currentPassword", TEMPORARY, "newPassword", PASSWORD), 204);
@@ -267,6 +268,93 @@ class AccountSecurityIT {
                 Map.of("expectedVersion", version(administrator), "reason", "Attempt administrator takeover"), 403);
     }
 
+    private static final String RECOVERED="Recovered-Password-2026";
+    private MvcResult issueRecovery(UUID user) throws Exception {
+        return mutate(post("/api/v1/users/"+user+"/password-reset-grants"),root,Map.of("expectedVersion",version(user),"currentPassword",PASSWORD,"reason","Verified support handoff"),201);
+    }
+    @Test void assistedRecoveryStoresOnlyHashConsumesOnceAndRevokesExistingSessions() throws Exception {
+        String login="recover-"+UUID.randomUUID();UUID user=createUser(login);var old=readyUser(login);long before=version(user);
+        var issued=issueRecovery(user);String token=field(issued,"$.token");UUID id=UUID.fromString(field(issued,"$.grantId"));
+        assertEquals(43,token.length());assertTrue(issued.getResponse().getHeader("Cache-Control").contains("no-store"));
+        String hash=jdbc.queryForObject("SELECT token_hash FROM password_reset_grants WHERE id=?",String.class,id);assertNotEquals(token,hash);assertEquals(64,hash.length());
+        mvc.perform(get("/api/v1/auth/me").secure(true).session(old)).andExpect(status().isOk());assertEquals(before,version(user));
+        var anonymous=new MockHttpSession();mutate(post("/api/v1/auth/password-resets"),anonymous,Map.of("token",token,"newPassword",RECOVERED),204);assertTrue(anonymous.isInvalid());
+        mvc.perform(get("/api/v1/auth/me").secure(true).session(old)).andExpect(status().isUnauthorized());
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",token,"newPassword",PASSWORD),400);
+        mutate(post("/api/v1/auth/login"),new MockHttpSession(),Map.of("login",login,"password",PASSWORD),401);login(login,RECOVERED);
+        assertEquals(before+1,version(user));String audit=jdbc.queryForObject("SELECT safe_changes::text FROM audit_logs WHERE entity_id=? AND action='PASSWORD_RESET_COMPLETED'",String.class,user);
+        assertFalse(audit.contains(token));assertFalse(audit.contains(RECOVERED));
+    }
+    @Test void recoveryRequiresReauthenticationSelfDenialAndDelegationCeiling() throws Exception {
+        UUID user=createUser("recover-"+UUID.randomUUID());
+        mutate(post("/api/v1/users/"+user+"/password-reset-grants"),root,Map.of("expectedVersion",version(user),"currentPassword","Wrong-Password-2026","reason","Failed reauthentication"),401);
+        mutate(post("/api/v1/users/"+rootId()+"/password-reset-grants"),root,Map.of("expectedVersion",version(rootId()),"currentPassword",PASSWORD,"reason","Self recovery denied"),403);
+        String operator="support-"+UUID.randomUUID();UUID limited=createUser(operator);readyUser(operator);UUID role=createRole();
+        mutate(put("/api/v1/roles/"+role+"/permissions"),root,Map.of("permissions",Set.of("USER_MANAGE","PASSWORD_RESET_ISSUE"),"expectedVersion",0,"reason","Support capability"),200);
+        mutate(post("/api/v1/users/"+limited+"/role-assignments"),root,Map.of("roleId",role,"scopeKind","ORGANIZATION","reason","Scoped operator"),201);var session=login(operator,PASSWORD);
+        mutate(post("/api/v1/users/"+rootId()+"/password-reset-grants"),session,Map.of("expectedVersion",version(rootId()),"currentPassword",PASSWORD,"reason","No higher privilege takeover"),403);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM password_reset_grants WHERE user_id=?",Integer.class,user));
+    }
+    @Test void recoverySupersessionRevocationAndChangedTargetStateInvalidateSecrets() throws Exception {
+        String login="recover-"+UUID.randomUUID();UUID user=createUser(login);readyUser(login);
+        String first=field(issueRecovery(user),"$.token");var second=issueRecovery(user);String token=field(second,"$.token");
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",first,"newPassword",RECOVERED),400);
+        mutate(post("/api/v1/users/"+user+"/password-reset-grants/"+field(second,"$.grantId")+"/revocation"),root,Map.of("expectedVersion",version(user),"currentPassword",PASSWORD,"reason","Handoff cancelled"),204);
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",token,"newPassword",RECOVERED),400);
+        String stale=field(issueRecovery(user),"$.token");jdbc.update("UPDATE users SET authorization_version=authorization_version+1 WHERE id=?",user);
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",stale,"newPassword",RECOVERED),400);
+        String disabled=field(issueRecovery(user),"$.token");mutate(post("/api/v1/users/"+user+"/deactivation"),root,Map.of("expectedVersion",version(user),"reason","Account disabled"),200);
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",disabled,"newPassword",RECOVERED),400);
+    }
+    @Test void recoveryUsesGenericInvalidResponseAndCsrfWithoutAutomaticLogin() throws Exception {
+        mvc.perform(post("/api/v1/auth/password-resets").secure(true).contentType("application/json").content(json.writeValueAsString(Map.of("token","x".repeat(43),"newPassword",RECOVERED)))).andExpect(status().isForbidden());
+        var bad=mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token","x".repeat(43),"newPassword",RECOVERED),400);
+        String login="recover-"+UUID.randomUUID();UUID user=createUser(login);String token=field(issueRecovery(user),"$.token");
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",token,"newPassword","short"),400);
+        var session=new MockHttpSession();mutate(post("/api/v1/auth/password-resets"),session,Map.of("token",token,"newPassword",RECOVERED),204);
+        var used=mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",token,"newPassword",RECOVERED),400);
+        assertEquals(field(bad,"$.code"),field(used,"$.code"));assertEquals(field(bad,"$.detail"),field(used,"$.detail"));
+        mvc.perform(get("/api/v1/auth/me").secure(true)).andExpect(status().isUnauthorized());login(login,RECOVERED);
+    }
+    @Test void recoveryExpiryAndPersistentThrottlingAreEnforced() throws Exception {
+        String login="recover-"+UUID.randomUUID();UUID user=createUser(login);String token=field(issueRecovery(user),"$.token");
+        // Advance only the application clock for this service; stored token rows remain immutable.
+        var service=new org.shg.users.service.PasswordRecoveryService(
+                context.getBean(org.shg.users.repository.UserAccountRepository.class),context.getBean(org.shg.users.repository.PasswordResetRepository.class),guard,
+                context.getBean(org.springframework.security.crypto.password.PasswordEncoder.class),context.getBean(org.shg.audit.service.AuditWriter.class),Clock.offset(Clock.systemUTC(),java.time.Duration.ofHours(2)),15);
+        assertThrows(ApiException.class,()->new TransactionTemplate(transactions).executeWithoutResult(status->service.redeem(new org.shg.users.api.PasswordRecoveryController.Redeem(token,RECOVERED))));
+        var limiter=new org.shg.authentication.service.PasswordResetRateLimiter(jdbc,Clock.systemUTC(),1,2);
+        assertEquals(Boolean.TRUE,new TransactionTemplate(transactions).execute(status->limiter.allow("test",UUID.randomUUID().toString(),"test-address-"+user)));
+        String key=UUID.randomUUID().toString();assertTrue(limiter.allow("limit",key,"unique-"+user));assertFalse(limiter.allow("limit",key,"unique-"+user));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM password_reset_endings e JOIN password_reset_grants g ON g.id=e.grant_id WHERE g.user_id=? AND e.outcome='REDEEMED'",Integer.class,user));
+        String fake="z".repeat(43),bucket=org.shg.authentication.service.PasswordResetRateLimiter.hash("recovery:redeem:key:"+fake);
+        jdbc.update("INSERT INTO login_rate_buckets(key_hash,window_start,attempts) VALUES (?,CURRENT_TIMESTAMP,1000)",bucket);
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",fake,"newPassword",RECOVERED),429);
+        assertEquals(1001,jdbc.queryForObject("SELECT attempts FROM login_rate_buckets WHERE key_hash=?",Integer.class,bucket));
+    }
+    @Test void recoveryRechecksIssuerAuthorityEvenWithoutAuthorizationVersionChange() throws Exception {
+        UUID target=createUser("recover-"+UUID.randomUUID());String support="support-"+UUID.randomUUID();UUID issuer=createUser(support);readyUser(support);UUID role=createRole();
+        mutate(put("/api/v1/roles/"+role+"/permissions"),root,Map.of("permissions",Set.of("USER_MANAGE","PASSWORD_RESET_ISSUE"),"expectedVersion",0,"reason","Recovery operator"),200);
+        mutate(post("/api/v1/users/"+issuer+"/role-assignments"),root,Map.of("roleId",role,"scopeKind","ORGANIZATION","reason","Recovery scope"),201);
+        var operator=login(support,PASSWORD);var grant=mutate(post("/api/v1/users/"+target+"/password-reset-grants"),operator,Map.of("expectedVersion",version(target),"currentPassword",PASSWORD,"reason","Verified support identity"),201);
+        jdbc.update("DELETE FROM role_permissions WHERE role_id=? AND permission_code='PASSWORD_RESET_ISSUE'",role);
+        mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",field(grant,"$.token"),"newPassword",RECOVERED),400);
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM password_reset_endings WHERE grant_id=?",Integer.class,UUID.fromString(field(grant,"$.grantId"))));
+    }
+    @Test void concurrentRecoveryRedeemsExactlyOnceAndAuditFailureKeepsCredentialUnchanged() throws Exception {
+        String login="recover-"+UUID.randomUUID();UUID user=createUser(login);var issued=issueRecovery(user);String token=field(issued,"$.token");
+        jdbc.execute("CREATE FUNCTION reject_reset_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='PASSWORD_RESET_COMPLETED' THEN RAISE EXCEPTION 'Injected reset audit failure'; END IF; RETURN NEW; END $$");
+        jdbc.execute("CREATE TRIGGER reject_reset_audit BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION reject_reset_audit()");
+        try { mutate(post("/api/v1/auth/password-resets"),new MockHttpSession(),Map.of("token",token,"newPassword",RECOVERED),500); }
+        finally { jdbc.execute("DROP TRIGGER reject_reset_audit ON audit_logs");jdbc.execute("DROP FUNCTION reject_reset_audit()"); }
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM password_reset_endings WHERE grant_id=?",Integer.class,UUID.fromString(field(issued,"$.grantId"))));
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);var start=new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Integer> redeem=()-> { var session=new MockHttpSession();String csrf=csrf(session);start.await();return mvc.perform(post("/api/v1/auth/password-resets").secure(true).session(session).header("X-CSRF-TOKEN",csrf).contentType("application/json").content(json.writeValueAsString(Map.of("token",token,"newPassword",RECOVERED)))).andReturn().getResponse().getStatus(); };
+            var one=pool.submit(redeem);var two=pool.submit(redeem);start.countDown();assertEquals(Set.of(204,400),new java.util.HashSet<>(java.util.List.of(one.get(20,java.util.concurrent.TimeUnit.SECONDS),two.get(20,java.util.concurrent.TimeUnit.SECONDS))));
+        } finally { pool.shutdownNow(); }
+        login(login,RECOVERED);
+    }
     private UUID createUser(String login) throws Exception {
         var result = mutate(post("/api/v1/users"), root,
                 Map.of("login", login, "temporaryPassword", TEMPORARY, "reason", "Create account for integration test"), 201);

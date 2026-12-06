@@ -1,3 +1,5 @@
+V19 recovery coverage includes hash-only persistence/redaction, short validity, one-time/concurrent redemption, supersession/revocation, target/issuer authority changes, session revocation, CSRF, password policy, persistent rate counters and audit rollback. See [validation evidence](../../backend/VALIDATION.md).
+
 V18 coverage adds positive bank-matched three-person closure, proof quarantine/ownership, audit/loan-state rollback, source changes/rejection history, external-date/dues/pending-intake gates, concurrent decisions, scanner reauthorization and deferred proof/status completeness. Existing legacy closed-state guard fixtures use privileged synthetic setup only; runtime cannot disable triggers. See [validation evidence](../../backend/VALIDATION.md).
 
 V17 coverage adds exact approved/net/reversal totals, scope-intersection attacks, unapproved balance nullability, registration/payment date semantics, geographical/staff filtering, overdue boundaries, export capability/audit rollback and CSV injection/escaping/size protections. Docker smoke checks reporting view SELECT-only grants and actual HTTPS export. See [validation evidence](../../backend/VALIDATION.md).

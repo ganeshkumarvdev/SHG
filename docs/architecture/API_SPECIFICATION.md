@@ -1,3 +1,5 @@
+V19 adds organization-authorized POST user password-reset-grants/revocation and a CSRF-protected unauthenticated POST auth/password-resets redemption endpoint. No public username reset-request or token retrieval route is exposed. See [recovery contract](../../backend/ACCOUNT_RECOVERY.md).
+
 V18 adds scoped loan closure eligibility, immutable request/history, independent verification/final Admin decisions and private bank-evidence APIs under /api/v1/loans/{loan}. See [loan closure contract](../../backend/LOAN_CLOSURE.md).
 
 V17 adds GET dashboard/operations, reports/loans and reports/payments, plus CSRF-protected POST loan/payment CSV exports. Every result intersects REPORT_VIEW and underlying group/financial scope; exports additionally intersect REPORT_EXPORT. See [operational report contract](../../backend/OPERATIONAL_REPORTS.md).

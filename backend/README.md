@@ -1,3 +1,5 @@
+V19 adds Admin-assisted account recovery with reauthentication/delegation limits, hash-only expiring single-use grants, CSRF/rate controls and atomic credential/session-version rotation. Verified email/SMS delivery remains pending. See [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md).
+
 V18 adds evidence-backed loan closure with scoped request/verification permissions, three distinct participants, independent final Admin approval, immutable bank proof, source fingerprints and closed-loan sealing. See [LOAN_CLOSURE.md](LOAN_CLOSURE.md). Earlier loan-closure-pending notes below are superseded; group closure remains separate.
 
 V17 adds a scoped operational dashboard, paged loan/payment reports and audited bounded CSV exports. Financial fields use approved snapshots and net allocations; draft official balances remain unknown. See [OPERATIONAL_REPORTS.md](OPERATIONAL_REPORTS.md).

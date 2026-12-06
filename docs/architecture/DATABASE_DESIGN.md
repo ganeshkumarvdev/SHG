@@ -1,3 +1,5 @@
+V19 adds immutable hash-only password reset grants and one-time redemption/revocation endings, current account/version bindings and deferred credential-rotation completeness. No plaintext bearer secret is stored. See [recovery contract](../../backend/ACCOUNT_RECOVERY.md).
+
 V18 adds retained closure requests, verification/proof pins, decisions and evidence/scans. Central blockers/fingerprints and immediate/deferred constraints enforce settled known obligations, independent participants, mandatory clean proof and atomic CLOSED status. Closed-loan repayment/reconciliation writes are sealed. See [closure contract](../../backend/LOAN_CLOSURE.md).
 
 V17 adds three read-only reporting views for loan facts, net approved installment balances and retained payment-submission status. It changes no financial records. Runtime receives SELECT only on reviewed views. See [operational report contract](../../backend/OPERATIONAL_REPORTS.md).

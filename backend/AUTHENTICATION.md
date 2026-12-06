@@ -1,3 +1,5 @@
+V19 implements assisted password recovery; the older reset-pending note below is superseded only for the explicit operator handoff mechanism. Verified contact delivery, MFA and emergency recovery remain pending. See [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md).
+
 # Account, session and administration foundation
 
 Implemented on Java 17 / Spring Boot 4.1.2 / Spring Security 7. Tested with JUnit 6 and PostgreSQL 17.12. This is a backend increment, not a production deployment or completed SHG application. No real administrator account was created by this task.

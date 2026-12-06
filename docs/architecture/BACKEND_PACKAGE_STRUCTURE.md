@@ -1,3 +1,5 @@
+V19 keeps credential writes and recovery DTO/service/repository code in users; authentication owns independently committed purpose-scoped recovery throttling. Existing security/session and audit boundaries are reused without adding delivery infrastructure. See [recovery contract](../../backend/ACCOUNT_RECOVERY.md).
+
 V18 adds org.shg.closure API/service/repository boundaries with shared private-file/scanner infrastructure and a scalar loan module contract. Financial eligibility/fingerprints are versioned database projections; no interest, waiver or allocation policy is added. See [closure contract](../../backend/LOAN_CLOSURE.md).
 
 V17 adds org.shg.reports API, service, repository and CSV domain packages plus authorization-owned report capability gating. Reports deliberately consume versioned cross-domain read projections; writes remain in source modules. See [report contract](../../backend/OPERATIONAL_REPORTS.md).

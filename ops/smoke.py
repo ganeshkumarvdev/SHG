@@ -88,7 +88,7 @@ def main() -> None:
         if sql("SELECT count(*) FROM users") != "0":
             raise AssertionError("Normal migration/startup unexpectedly created a login account")
         compose("run", "--rm", "--no-deps", "bootstrap", "--spring.main.web-application-type=none", "--shg.bootstrap.enabled=true",
-                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW,FOLLOWUP_RECORD,REMINDER_SEND,GROUP_VIEW,REPORT_VIEW,REPORT_EXPORT,LOAN_CLOSURE_VIEW,LOAN_CLOSURE_REQUEST")
+                "--shg.bootstrap.additional-permissions=GEOGRAPHY_MANAGE,GROUP_CREATE,BANK_MANAGE,LOAN_CREATE,LOAN_VIEW,LOAN_APPROVE,LOAN_SCHEDULE_MANAGE,REPAYMENT_RECORD,REPAYMENT_VIEW,RECONCILIATION_MANAGE,RECONCILIATION_VIEW,FOLLOWUP_RECORD,REMINDER_SEND,GROUP_VIEW,REPORT_VIEW,REPORT_EXPORT,LOAN_CLOSURE_VIEW,LOAN_CLOSURE_REQUEST,PASSWORD_RESET_ISSUE")
         password = (directory / "bootstrap_password").read_text(encoding="ascii")
         request("/api/v1/auth/login", "POST", {"login": "smoke-admin", "password": password},
                 {"X-CSRF-TOKEN": csrf["token"], "Forwarded": "for=203.0.113.1;proto=http",
@@ -285,8 +285,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "18":
-            raise AssertionError("Migration level differs from the reviewed V1-V18 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "19":
+            raise AssertionError("Migration level differs from the reviewed V1-V19 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -305,12 +305,32 @@ def main() -> None:
                 if any(value.startswith("SHG_DB_PASSWORD=") or value.startswith("SPRING_DATASOURCE_PASSWORD=")
                        for value in container["Config"].get("Env", [])):
                     raise AssertionError("Backend database password was supplied as environment text")
+        recovering = create("/api/v1/users", {"login": "smoke-recovery", "temporaryPassword": "Smoke-Recovery-Temp-2026", "reason": "Synthetic recovery user"})
+        grant, grant_headers = request("/api/v1/users/" + recovering["id"] + "/password-reset-grants", "POST",
+                                       {"expectedVersion": recovering["version"], "currentPassword": "Smoke-Changed-Password-2026", "reason": "Synthetic verified operator handoff"},
+                                       {"X-CSRF-TOKEN": csrf["token"]}, expected=201)
+        stored_hash = sql("SELECT token_hash FROM password_reset_grants WHERE id='" + grant["grantId"] + "'")
+        if stored_hash != hashlib.sha256(grant["token"].encode()).hexdigest() or "no-store" not in grant_headers.get("Cache-Control", ""):
+            raise AssertionError("Recovery grant storage/cache boundary failed")
+        admin_browser = browser
+        browser = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        recovery_csrf, _ = request("/api/v1/auth/csrf")
+        request("/api/v1/auth/password-resets", "POST", {"token": grant["token"], "newPassword": "Smoke-Recovered-Password-2026"}, {"X-CSRF-TOKEN": recovery_csrf["token"]}, expected=204)
+        request("/api/v1/auth/me", expected=401)
+        recovery_csrf, _ = request("/api/v1/auth/csrf")
+        replay, _ = request("/api/v1/auth/password-resets", "POST", {"token": grant["token"], "newPassword": "Smoke-Recovered-Password-2026"}, {"X-CSRF-TOKEN": recovery_csrf["token"]}, expected=400)
+        if replay["code"] != "INVALID_PASSWORD_RESET":
+            raise AssertionError("Recovery secret could be replayed")
+        request("/api/v1/auth/login", "POST", {"login": "smoke-recovery", "password": "Smoke-Recovered-Password-2026"}, {"X-CSRF-TOKEN": recovery_csrf["token"]})
+        browser = admin_browser
+        if sql("SELECT count(*) FROM audit_logs WHERE action='PASSWORD_RESET_COMPLETED'") != "1":
+            raise AssertionError("Recovery credential rotation was not audited")
         # Readiness must actually depend on PostgreSQL, not only an open HTTP socket.
         compose("stop", "db")
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V18 migrations, bank-evidence closure eligibility/approval gates, scoped reports/CSV export, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V19 migrations, assisted recovery/hash-only single-use grant, bank-evidence closure eligibility/approval gates, scoped reports/CSV export, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

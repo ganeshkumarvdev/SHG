@@ -1,3 +1,5 @@
+V19 adds PASSWORD_RESET_ISSUE with no automatic grant. Both it and USER_MANAGE must be organization-scoped; operators cannot reset themselves or higher-privilege targets. Issuer authority is revalidated at redemption. See [recovery contract](../../backend/ACCOUNT_RECOVERY.md).
+
 V18 catalog adds LOAN_CLOSURE_VIEW and LOAN_CLOSURE_VERIFY without automatic grants. Existing LOAN_CLOSURE_REQUEST is scoped and LOAN_CLOSURE_APPROVE requires organization authority, with scoped financial visibility and three-person separation. See [closure contract](../../backend/LOAN_CLOSURE.md).
 
 # Dynamic RBAC and record isolation
