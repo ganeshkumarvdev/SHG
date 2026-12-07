@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly NammaSHG backup (server-local timezone)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=120
+Unit=nammashg-backup.service
+
+[Install]
+WantedBy=timers.target

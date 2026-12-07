@@ -1,11 +1,12 @@
 name: Backend verification
 on:
   pull_request:
-    paths: ['backend/**', 'ops/**', 'compose.yml', '.gitattributes', '.github/workflows/backend-ci.yml']
+    paths: ['backend/**', 'ops/**', 'compose.yml', '.gitattributes', '.github/workflows/backend-ci.yml', '.github/workflows/production-release.yml']
   push:
     branches: [main]
     paths: ['backend/**', 'ops/**', 'compose.yml', '.gitattributes', '.github/workflows/backend-ci.yml']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,6 +31,8 @@ jobs:
       - name: Verify Java 17 backend with PostgreSQL Testcontainers
         working-directory: backend
         run: sh ./mvnw -B -ntp clean verify
+      - name: Verify release controller failure boundaries
+        run: python3 ops/production/test_control.py
       - name: Verify isolated HTTPS Docker Compose runtime
         run: python3 ops/smoke.py
       - name: Retain test reports
@@ -46,6 +49,8 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shg-backend-${{ github.sha }}
-          path: backend/target/shg-backend-*.jar
+          path: |
+            backend/target/shg-backend-*.jar
+            backend/target/classes/org/shg/bootstrap/ContainerHealthProbe.class
           if-no-files-found: error
           retention-days: 7

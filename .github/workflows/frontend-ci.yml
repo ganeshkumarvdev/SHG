@@ -1,11 +1,12 @@
 name: Frontend verification
 on:
   pull_request:
-    paths: ['frontend/**', 'backend/src/main/**/api/**', 'compose.frontend.yml', 'ops/nginx/frontend.conf', '.github/workflows/frontend-ci.yml']
+    paths: ['frontend/**', 'backend/src/main/**/api/**', 'compose.frontend.yml', 'ops/nginx/frontend.conf', 'ops/production/**', '.dockerignore', '.github/workflows/frontend-ci.yml', '.github/workflows/production-release.yml']
   push:
     branches: [main]
     paths: ['frontend/**', 'compose.frontend.yml', 'ops/nginx/frontend.conf', '.github/workflows/frontend-ci.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -45,6 +46,10 @@ jobs:
         run: python3 ops/smoke.py
         env:
           SHG_FRONTEND_SMOKE: 'true'
+      - name: Verify production web image and maintenance boundary
+        run: |
+          docker build -t shg-backend:release-check backend
+          SHG_TEST_BACKEND_IMAGE=shg-backend:release-check python3 ops/production/smoke.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

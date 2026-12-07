@@ -1,5 +1,6 @@
 """Exercise a disposable HTTPS Compose stack; never use an existing project/database."""
 import hashlib
+import ipaddress
 import datetime
 import http.cookiejar
 import json
@@ -25,6 +26,20 @@ def main() -> None:
     directory = ROOT / ".local" / identifier
     environment = dict(os.environ, SHG_LOCAL_DIR=directory.as_posix(), SHG_HTTPS_PORT="0",
                        SHG_IMAGE_TAG=identifier, SHG_BOOTSTRAP_LOGIN="smoke-admin", SHG_EVIDENCE_SCANNER_HOST="", SHG_REMINDERS_SCHEDULER_ENABLED="true", SHG_REMINDERS_WORKER_DELAY_MS="1000")
+    # A saved local environment may already own the default trusted proxy subnet.
+    # Select an unused test subnet; never stop another application's network.
+    network_ids = subprocess.run(['docker', 'network', 'ls', '-q'], check=True, text=True, capture_output=True).stdout.split()
+    existing = json.loads(subprocess.run(['docker', 'network', 'inspect'] + network_ids,
+                                         check=True, text=True, capture_output=True).stdout)
+    occupied = [ipaddress.ip_network(c['Subnet']) for n in existing for c in (n.get('IPAM', {}).get('Config') or []) if c.get('Subnet')]
+    for number in range(100, 200):
+        candidate = ipaddress.ip_network(f'172.30.{number}.0/29')
+        if not any(candidate.overlaps(n) for n in occupied if n.version == 4):
+            environment.update(SHG_PROXY_SUBNET=str(candidate), SHG_PROXY_POOL=f'172.30.{number}.4/30',
+                               SHG_PROXY_ADDRESS=f'172.30.{number}.2', SHG_PROXY_TRUST_REGEX=rf'172\.30\.{number}\.2')
+            break
+    else:
+        raise RuntimeError('No isolated proxy subnet is available for the disposable smoke test')
     command = ["docker", "compose", "--project-name", project, "-f", str(ROOT / "compose.yml")]
 
     if os.environ.get("SHG_FRONTEND_SMOKE", "").lower() == "true":
@@ -288,8 +303,8 @@ def main() -> None:
         spoof_hash = hashlib.sha256(b"address:203.0.113.1").hexdigest()
         if sql("SELECT count(*) FROM login_rate_buckets WHERE key_hash = '" + spoof_hash + "'") != "0":
             raise AssertionError("Nginx accepted a forged client address")
-        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "19":
-            raise AssertionError("Migration level differs from the reviewed V1-V19 chain")
+        if sql("SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL") != "20":
+            raise AssertionError("Migration level differs from the reviewed V1-V20 chain")
         if sql("SELECT has_table_privilege('shg_app','public.flyway_schema_history','UPDATE')") != "f":
             raise AssertionError("Runtime can edit migration history")
         if sql("SELECT has_schema_privilege('shg_app','public','CREATE')") != "f":
@@ -339,7 +354,7 @@ def main() -> None:
         probe = compose("exec", "-T", "backend", "java", "-cp", "/opt/shg/probe", "org.shg.bootstrap.ContainerHealthProbe", check=False)
         if probe.returncode == 0:
             raise AssertionError("Readiness stayed healthy after stopping PostgreSQL")
-        print("HTTPS Compose smoke passed: V19 migrations, assisted recovery/hash-only single-use grant, bank-evidence closure eligibility/approval gates, scoped reports/CSV export, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
+        print("HTTPS Compose smoke passed: V20 migrations, assisted recovery/hash-only single-use grant, bank-evidence closure eligibility/approval gates, scoped reports/CSV export, enrolled automatic delivery/payment-review infrastructure, in-app reminder delivery/cooldown/acknowledgement, scoped non-posting follow-ups, normalized bank CSV import/unmatched projections, Admin loan approval, restricted runtime, TLS/CSRF/sessions, private receipt quarantine and DB readiness.")
     except Exception:
         # Bootstrap and SQL output are deliberately excluded. Application startup
         # logs contain no configured credential values in this synthetic stack.

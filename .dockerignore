@@ -1,0 +1,12 @@
+# Root context is used only by the production web image. Never send local secrets,
+# Git metadata, receipt fixtures or node_modules to the image builder.
+**
+!ops/
+!ops/production/
+!ops/production/Dockerfile.web
+!ops/production/web.conf
+!frontend/
+!frontend/dist/
+!frontend/dist/namma-shg/
+!frontend/dist/namma-shg/browser/
+!frontend/dist/namma-shg/browser/**

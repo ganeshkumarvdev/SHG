@@ -1,0 +1,7 @@
+FROM nginx:stable-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+COPY ops/production/web.conf /etc/nginx/nginx.conf
+COPY frontend/dist/namma-shg/browser/ /usr/share/nginx/html/
+USER 101:101
+EXPOSE 8080
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
+HEALTHCHECK --interval=15s --timeout=3s --retries=4 CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

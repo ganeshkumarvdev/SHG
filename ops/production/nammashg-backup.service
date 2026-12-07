@@ -1,0 +1,19 @@
+[Unit]
+Description=Encrypted NammaSHG PostgreSQL and receipt backup
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=agent
+Group=agent
+WorkingDirectory=/home/agent/SHG
+ExecStart=/usr/bin/python3 /home/agent/SHG/control.py backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=30min
+Nice=10
+
+# Install/enable only after off-server storage and retention are configured.

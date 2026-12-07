@@ -1,0 +1,133 @@
+name: nammashg-prod
+x-app: &app
+  image: ${BACKEND_IMAGE:?Set immutable backend image digest}
+  user: '10001:10001'
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  tmpfs: ['/tmp:rw,noexec,nosuid,size=128m,mode=1777']
+  mem_limit: 768m
+  cpus: 1.0
+  logging: &logs
+    driver: json-file
+    options: {max-size: '10m', max-file: '3'}
+  environment: &environment
+    SPRING_PROFILES_ACTIVE: container
+    SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    SHG_DB_URL: jdbc:postgresql://db:5432/shg
+    SHG_DB_USERNAME: shg_app
+    SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: '172\.30\.90\.2'
+  secrets:
+    - source: runtime_password
+      target: spring.datasource.password
+services:
+  db:
+    image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shg
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password, migrator_password, runtime_password]
+    volumes:
+      - ${SHG_ROOT:?}/shared/database:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-shg.sh:ro
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d shg']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    cpus: 0.75
+    logging: *logs
+  migrate:
+    <<: *app
+    command: ['--spring.main.web-application-type=none', '--shg.migration.enabled=true']
+    environment:
+      <<: *environment
+      SHG_DB_USERNAME: shg_migrator
+      SPRING_FLYWAY_ENABLED: 'true'
+    secrets:
+      - source: migrator_password
+        target: spring.datasource.password
+    healthcheck: {disable: true}
+    networks: [data]
+    depends_on:
+      db: {condition: service_healthy}
+  grant-runtime:
+    image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+    entrypoint: [sh, /scripts/grant-runtime.sh]
+    user: '10001:10001'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    secrets: [migrator_password]
+    volumes: ['./postgres/grant-runtime.sh:/scripts/grant-runtime.sh:ro']
+    networks: [data]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    logging: *logs
+  backend:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      <<: *environment
+      SHG_EVIDENCE_ROOT: /var/lib/shg/evidence
+      SHG_EVIDENCE_SCANNER_HOST: ${SCANNER_HOST:-}
+      SHG_REMINDERS_SCHEDULER_ENABLED: 'true'
+    volumes: ['${SHG_ROOT:?}/shared/evidence:/var/lib/shg/evidence']
+    networks: [data, proxy, scanner]
+    depends_on:
+      grant-runtime: {condition: service_completed_successfully}
+  web:
+    image: ${WEB_IMAGE:?Set immutable web image digest}
+    restart: unless-stopped
+    user: '101:101'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=32m,mode=1777']
+    mem_limit: 64m
+    cpus: 0.5
+    ports: ['127.0.0.1:18087:8080']
+    volumes: ['${SHG_ROOT:?}/shared/control:/run/shg-control:ro']
+    networks:
+      proxy: {ipv4_address: 172.30.90.2}
+    depends_on:
+      backend: {condition: service_healthy}
+    logging: *logs
+  bootstrap:
+    <<: *app
+    profiles: [bootstrap]
+    command: ['--spring.main.web-application-type=none', '--shg.bootstrap.enabled=true']
+    environment:
+      <<: *environment
+      SHG_BOOTSTRAP_LOGIN: ${BOOTSTRAP_LOGIN:-shg-admin}
+      SHG_BOOTSTRAP_PASSWORD_FILE: /run/secrets/bootstrap_password
+    secrets:
+      - source: runtime_password
+        target: spring.datasource.password
+      - bootstrap_password
+    healthcheck: {disable: true}
+    networks: [data]
+  clamav:
+    profiles: [scanning]
+    image: clamav/clamav:stable@sha256:12177441d1b40cef3c47b44c4090d59d4babc4c67bedd5af0fa315e603aa6dd8
+    restart: unless-stopped
+    networks: [scanner]
+    volumes: ['${SHG_ROOT:?}/shared/scanner-signatures:/var/lib/clamav']
+    mem_limit: 3g
+    cpus: 0.75
+    logging: *logs
+networks:
+  data: {internal: true}
+  scanner: {}
+  proxy:
+    ipam:
+      config: [{subnet: 172.30.90.0/29, ip_range: 172.30.90.4/30}]
+secrets:
+  postgres_password: {file: '${SHG_ROOT:?}/shared/secrets/postgres_password'}
+  migrator_password: {file: '${SHG_ROOT:?}/shared/secrets/migrator_password'}
+  runtime_password: {file: '${SHG_ROOT:?}/shared/secrets/runtime_password'}
+  bootstrap_password: {file: '${SHG_ROOT:?}/shared/secrets/bootstrap_password'}

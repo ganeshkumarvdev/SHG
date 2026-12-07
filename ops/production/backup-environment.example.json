@@ -1,0 +1,7 @@
+{
+  "RESTIC_REPOSITORY": "s3:https://YOUR-S3-ENDPOINT/YOUR-BUCKET/nammashg",
+  "RESTIC_PASSWORD_FILE": "/home/agent/SHG/shared/secrets/restic_password",
+  "RESTIC_CACHE_DIR": "/home/agent/SHG/shared/restic-cache",
+  "AWS_ACCESS_KEY_ID": "SET-PRIVATELY-ON-SERVER",
+  "AWS_SECRET_ACCESS_KEY": "SET-PRIVATELY-ON-SERVER"
+}

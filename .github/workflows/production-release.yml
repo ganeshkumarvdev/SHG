@@ -1,0 +1,84 @@
+name: Production release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nammashg-production-release
+  cancel-in-progress: false
+jobs:
+  # An intentional one-click release from main. Existing PR/push CI is retained.
+  # Private GitHub Free repositories can use this without paid environment gates.
+  backend:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/backend-ci.yml
+  frontend:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/frontend-ci.yml
+  publish:
+    needs: [backend, frontend]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend_digest: ${{ steps.images.outputs.backend_digest }}
+      web_digest: ${{ steps.images.outputs.web_digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: shg-backend-${{ github.sha }}
+          path: backend/target/
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: namma-shg-frontend-${{ github.sha }}
+          path: frontend/dist/namma-shg/browser/
+      - name: Authenticate to private GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+      - name: Build and publish tested images
+        id: images
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --label org.opencontainers.image.source=https://github.com/gk1106/SHG --label org.opencontainers.image.revision="$RELEASE_SHA" -t "ghcr.io/gk1106/shg-backend:$RELEASE_SHA" backend
+          docker build --label org.opencontainers.image.source=https://github.com/gk1106/SHG --label org.opencontainers.image.revision="$RELEASE_SHA" -f ops/production/Dockerfile.web -t "ghcr.io/gk1106/shg-web:$RELEASE_SHA" .
+          docker push "ghcr.io/gk1106/shg-backend:$RELEASE_SHA"
+          docker push "ghcr.io/gk1106/shg-web:$RELEASE_SHA"
+          for kind in backend web; do
+            docker pull "ghcr.io/gk1106/shg-$kind:$RELEASE_SHA"
+            reference=$(docker image inspect "ghcr.io/gk1106/shg-$kind:$RELEASE_SHA" --format '{{index .RepoDigests 0}}')
+            digest=${reference##*@}
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf '%s_digest=%s\n' "$kind" "$digest" >> "$GITHUB_OUTPUT"
+          done
+      - name: Remove temporary registry credentials
+        if: always()
+        run: docker logout ghcr.io
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main' && vars.SHG_DEPLOY_ENABLED == 'true'
+    # Existing repository environment contains both encrypted-key secrets.
+    environment:
+      name: SHG_DEPLOY_KEY_PASSPHRASE
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Deploy immutable images through the restricted SSH command
+        run: bash ops/production/release-ci.sh
+        env:
+          BACKEND_DIGEST: ${{ needs.publish.outputs.backend_digest }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web_digest }}
+          DEPLOY_SSH_KEY: ${{ secrets.SHG_DEPLOY_SSH_KEY }}
+          DEPLOY_KEY_PASSPHRASE: ${{ secrets.SHG_DEPLOY_KEY_PASSPHRASE }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.SHG_DEPLOY_KNOWN_HOSTS }}

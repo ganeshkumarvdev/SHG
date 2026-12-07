@@ -77,6 +77,7 @@ services:
       SHG_EVIDENCE_SCANNER_HOST: ${SHG_EVIDENCE_SCANNER_HOST:-}
       SHG_REMINDERS_SCHEDULER_ENABLED: ${SHG_REMINDERS_SCHEDULER_ENABLED:-false}
       SHG_REMINDERS_WORKER_DELAY_MS: ${SHG_REMINDERS_WORKER_DELAY_MS:-60000}
+      SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: '${SHG_PROXY_TRUST_REGEX:-172\.30\.88\.2}'
     volumes: ['evidence:/var/lib/shg/evidence']
     networks: [data, proxy, scanner]
     depends_on:
@@ -101,7 +102,7 @@ services:
         target: tls.key
     networks:
       proxy:
-        ipv4_address: 172.30.88.2
+        ipv4_address: ${SHG_PROXY_ADDRESS:-172.30.88.2}
     depends_on:
       backend: {condition: service_healthy}
 
@@ -136,7 +137,7 @@ networks:
   proxy:
     ipam:
       # Keep dynamic backend allocations outside the fixed trusted proxy address.
-      config: [{subnet: 172.30.88.0/29, ip_range: 172.30.88.4/30}]
+      config: [{subnet: '${SHG_PROXY_SUBNET:-172.30.88.0/29}', ip_range: '${SHG_PROXY_POOL:-172.30.88.4/30}'}]
 volumes:
   database:
   evidence:
