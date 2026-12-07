@@ -174,6 +174,19 @@ python3 control.py diagnostics
 
 `retry-initial` uses only the recorded, digest-validated release attempt. It is restricted to staging without an active release and refuses to proceed if user, loan, draft or posting records exist. It retries migrations/startup in place; it never deletes, resets or restores the database. Diagnostics redact known database/backup passwords before showing the last failure. Neither command is permitted through the restricted CI SSH key. Install the reviewed updated controller first; the original version did not retain the failed migration's output.
 
+The first VPS attempt exposed a packaging issue: extracting the setup archive under umask 0077 left the two PostgreSQL scripts mode 0600, so the container's postgres user could not source initialization. PostgreSQL had already created its data directory, then restarted and skipped initialization; the SHG login roles were absent. `initialize` now explicitly makes only those mounted public scripts mode 0644, while secret directories remain 0700. Regression tests reproduce restrictive extracted permissions.
+
+For that confirmed incomplete first attempt only (roles absent and no application records), the non-destructive operator repair is:
+
+```bash
+cd /home/agent/SHG
+chmod 0644 postgres/init.sh postgres/grant-runtime.sh
+docker exec --user postgres nammashg-prod-db-1 sh /docker-entrypoint-initdb.d/10-shg.sh
+python3 control.py retry-initial
+```
+
+This completes the previously skipped initialization using existing mounted passwords; it does not reset passwords or rebuild the database. The original initialization script is a first-creation script, not a general role-rotation command. Do not rerun it against existing SHG roles. If the retry still fails, inspect `python3 control.py diagnostics` before another change.
+
 ## 8. Production gate
 
 After the VPS upgrade (or private remote scanner), correct HTTPS, off-server repository setup, a successful isolated restore and accepted recovery policy, update `shared/config.json` deliberately:
