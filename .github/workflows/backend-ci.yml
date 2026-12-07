@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['backend/**', 'ops/**', 'compose.yml', '.gitattributes', '.github/workflows/backend-ci.yml', '.github/workflows/production-release.yml']
   push:
-    branches: [main]
+    branches: [main, uat]
     paths: ['backend/**', 'ops/**', 'compose.yml', '.gitattributes', '.github/workflows/backend-ci.yml']
   workflow_dispatch:
   workflow_call:

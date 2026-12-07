@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['frontend/**', 'backend/src/main/**/api/**', 'compose.frontend.yml', 'ops/nginx/frontend.conf', 'ops/production/**', '.dockerignore', '.github/workflows/frontend-ci.yml', '.github/workflows/production-release.yml']
   push:
-    branches: [main]
+    branches: [main, uat]
     paths: ['frontend/**', 'compose.frontend.yml', 'ops/nginx/frontend.conf', '.github/workflows/frontend-ci.yml']
   workflow_dispatch:
   workflow_call:
