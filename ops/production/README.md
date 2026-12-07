@@ -160,6 +160,20 @@ The drill restores to a private recovery directory and a random `shg-restore-che
 
 A genuine production restore is an incident action: stop writes, preserve the failed database/evidence, identify the recovery point, verify the isolated recovery and audit any gap before switching volumes. Never automatically restore an older financial database as a deployment rollback. Previous image digests alone do not prove schema compatibility; an application-only rollback needs a reviewed compatibility decision.
 
+### Diagnosing an incomplete first staging deployment
+
+Plain `docker compose logs` needs the dynamic `SHG_ROOT`, `BACKEND_IMAGE` and `WEB_IMAGE` values; the controller supplies these from its saved manifest. A missing-variable error from a manual Compose command is not evidence that PostgreSQL itself failed.
+
+The updated controller records stdout/stderr privately in `shared/last-command-failure.json` and exposes only safe phase names through CI/status. Operator-only commands, run from a password-authenticated administration session:
+
+```bash
+cd /home/agent/SHG
+python3 control.py retry-initial
+python3 control.py diagnostics
+```
+
+`retry-initial` uses only the recorded, digest-validated release attempt. It is restricted to staging without an active release and refuses to proceed if user, loan, draft or posting records exist. It retries migrations/startup in place; it never deletes, resets or restores the database. Diagnostics redact known database/backup passwords before showing the last failure. Neither command is permitted through the restricted CI SSH key. Install the reviewed updated controller first; the original version did not retain the failed migration's output.
+
 ## 8. Production gate
 
 After the VPS upgrade (or private remote scanner), correct HTTPS, off-server repository setup, a successful isolated restore and accepted recovery policy, update `shared/config.json` deliberately:

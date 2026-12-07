@@ -1,0 +1,1044 @@
+{
+  "startedAt": "2026-12-07T01:55:15.969Z",
+  "url": "https://localhost:32773",
+  "fixture": "SAMPLE ONLY — not customer or bank data",
+  "steps": [
+    {
+      "name": "Authentication: bootstrap, forced password change and secure session",
+      "startedAt": "2026-12-07T01:55:16.202Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:55:21.526Z"
+    },
+    {
+      "name": "Geography: full hierarchy and independent second village",
+      "startedAt": "2026-12-07T01:55:21.527Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:55:25.062Z"
+    },
+    {
+      "name": "Groups: create, edit, activate, deactivate and reactivate",
+      "startedAt": "2026-12-07T01:55:25.063Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:55:29.131Z"
+    },
+    {
+      "name": "Users and dynamic roles: separate makers, reviewers, Admins, CO and CRP",
+      "startedAt": "2026-12-07T01:55:29.131Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:55:53.228Z"
+    },
+    {
+      "name": "Members: ten registrations, private contact update, exit/rejoin and history",
+      "startedAt": "2026-12-07T01:55:53.229Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:56:00.366Z"
+    },
+    {
+      "name": "Bank and branch management",
+      "startedAt": "2026-12-07T01:56:00.367Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:56:03.710Z"
+    },
+    {
+      "name": "Multiple loans: source terms, schedules and separate Admin activation",
+      "startedAt": "2026-12-07T01:56:03.711Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:56:10.449Z"
+    },
+    {
+      "name": "Follow-up creation, correction, staff assignment and retained history",
+      "startedAt": "2026-12-07T01:56:10.450Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:56:11.583Z"
+    },
+    {
+      "name": "Notifications: policy, manual delivery, scheduled enrollment, inbox/read and attempts",
+      "startedAt": "2026-12-07T01:56:11.584Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:56:14.158Z"
+    },
+    {
+      "name": "Repayment draft cancellation and non-posting boundary",
+      "startedAt": "2026-12-07T01:56:14.160Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:56:15.238Z"
+    },
+    {
+      "name": "Receipt required, real PNG/PDF scan, return/correct/resubmit and rejection",
+      "startedAt": "2026-12-07T01:56:15.239Z",
+      "status": "FAIL",
+      "error": "Error: POST /repayment-submissions/a2008b35-4e72-4284-8fff-160e4a076f91/verification-decisions: expected 403, got 404 NOT_FOUND\n    at api (file:///C:/Users/gk110/OneDrive/Desktop/project/codex/SHG/frontend/tools/full-cycle.mjs:59:45)\n    at async file:///C:/Users/gk110/OneDrive/Desktop/project/codex/SHG/frontend/tools/full-cycle.mjs:267:5\n    at async step (file:///C:/Users/gk110/OneDrive/Desktop/project/codex/SHG/frontend/tools/full-cycle.mjs:18:24)\n    at async file:///C:/Users/gk110/OneDrive/Desktop/project/codex/SHG/frontend/tools/full-cycle.mjs:263:3",
+      "finishedAt": "2026-12-07T01:56:18.140Z"
+    }
+  ],
+  "requests": [
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/4d193485-bf3e-4800-af81-a8e80750e932/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=100",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000002/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000005/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000004/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000006/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/0af80c90-87ce-4ad5-9be9-d3c6c9b4c920/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/d3664cbe-defb-4e49-b25f-f838fc9ee2c2/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/8ca37a56-daa4-4882-91d5-216272f384bf/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/3669731d-be8f-488b-b702-e0816434599d/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/92781c92-fa51-4c47-ad65-a27605935d62/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/ba9d4e87-1e0d-45e0-9f43-0964024b0449/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/groups",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/groups",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749",
+      "status": 404,
+      "expected": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/members?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/members/69c3172d-5655-4000-bb83-beb0a4b0f488/contacts",
+      "status": 204,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/memberships",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/memberships?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/memberships/009f87b8-6e4f-4740-9402-5240abc4d0eb/exit",
+      "status": 204,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/memberships",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/members?groupId=d3137890-b333-41ec-9b56-524403993749",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/members/69c3172d-5655-4000-bb83-beb0a4b0f488",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/banks",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/banks/16b132b1-56c9-43db-be45-b345bcfe3c3c/branches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/banks/16b132b1-56c9-43db-be45-b345bcfe3c3c",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks?size=20&page=0&includeInactive=true",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/banks/16b132b1-56c9-43db-be45-b345bcfe3c3c",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks/16b132b1-56c9-43db-be45-b345bcfe3c3c/branches?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/branches/0765e931-b444-4b22-810b-7afdc82078be",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks/16b132b1-56c9-43db-be45-b345bcfe3c3c/branches?size=20&page=0&includeInactive=true",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/branches/0765e931-b444-4b22-810b-7afdc82078be",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/loans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/schedule-versions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/allocation-settings",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/approvals",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/d3137890-b333-41ec-9b56-524403993749/loans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9f9fee96-e499-47af-95da-7de9dca2336d/schedule-versions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9f9fee96-e499-47af-95da-7de9dca2336d/allocation-settings",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9f9fee96-e499-47af-95da-7de9dca2336d/approvals",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/4d193485-bf3e-4800-af81-a8e80750e932/loans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/ea091866-ecd7-4c7e-9c3d-2f3b16dc08aa/schedule-versions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/ea091866-ecd7-4c7e-9c3d-2f3b16dc08aa/allocation-settings",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/ea091866-ecd7-4c7e-9c3d-2f3b16dc08aa/approvals",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/financial-installments",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00",
+      "status": 404,
+      "expected": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/followups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/followups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/followups/bbd61b28-ec33-491e-b60b-fc7e87d45aef/revisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/followups/bbd61b28-ec33-491e-b60b-fc7e87d45aef/revisions",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/reminder-policies",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/reminder-runs",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/notifications",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/notifications?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-co",
+      "method": "POST",
+      "path": "/notifications/b495b5c8-7bb9-4f2c-a821-9e4c977acc05/read",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/reminder-schedules/0af80c90-87ce-4ad5-9be9-d3c6c9b4c920/INSTALLMENTS",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/bc16b9da-d30a-418f-ac6b-e20c2a8f0555/cancellation",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/fd488400-29fd-4dd0-a451-37eb6cc32d00/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/8fa87f9e-6ffa-4f4a-b6d6-d075a50a26f3/submissions",
+      "status": 400,
+      "expected": 400,
+      "code": "INVALID_REQUEST"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/8fa87f9e-6ffa-4f4a-b6d6-d075a50a26f3/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/8fa87f9e-6ffa-4f4a-b6d6-d075a50a26f3/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/8fa87f9e-6ffa-4f4a-b6d6-d075a50a26f3/evidence/d5f6de99-2068-4581-add2-0865414911b4/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/8fa87f9e-6ffa-4f4a-b6d6-d075a50a26f3/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/8fa87f9e-6ffa-4f4a-b6d6-d075a50a26f3/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-submissions/a2008b35-4e72-4284-8fff-160e4a076f91/verification-decisions",
+      "status": 404,
+      "expected": 403,
+      "code": "NOT_FOUND"
+    }
+  ],
+  "snapshots": {
+    "initial": {
+      "loanId": "fd488400-29fd-4dd0-a451-37eb6cc32d00",
+      "scheduleVersionId": "feaf0bcd-93f2-47d9-95a2-33eebe961b68",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "0.00",
+      "appliedTotal": "0.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "1000.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "0.00"
+    },
+    "cancelled-draft": {
+      "loanId": "fd488400-29fd-4dd0-a451-37eb6cc32d00",
+      "scheduleVersionId": "feaf0bcd-93f2-47d9-95a2-33eebe961b68",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "0.00",
+      "appliedTotal": "0.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "1000.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "0.00"
+    }
+  },
+  "errors": [],
+  "status": "FAIL",
+  "finishedAt": "2026-12-07T01:56:18.141Z"
+}

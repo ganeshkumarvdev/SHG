@@ -32,7 +32,9 @@ def main():
             shutil.copyfile(ROOT / 'ops/production' / name, directory / name)
         (directory / 'postgres').mkdir()
         for name in ('init.sh', 'grant-runtime.sh'):
-            (directory / 'postgres' / name).write_bytes((ROOT / 'ops/postgres' / name).read_bytes().replace(b'\r\n', b'\n'))
+            script = directory / 'postgres' / name
+            script.write_bytes((ROOT / 'ops/postgres' / name).read_bytes().replace(b'\r\n', b'\n'))
+            os.chmod(script, 0o600)  # Reproduce private-umask extraction on Linux.
         spec = importlib.util.spec_from_file_location('disposable_control', directory / 'control.py')
         controller = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(controller)

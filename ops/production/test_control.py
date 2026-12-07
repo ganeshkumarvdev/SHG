@@ -1,9 +1,12 @@
 """Controller failure-path checks. No network, Docker or production data access."""
 import contextlib
+import io
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -53,6 +56,19 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual((controller.SHARED / 'secrets/runtime_password').read_bytes(), password)
         self.assertEqual(controller.read_config()['mode'], 'staging')
 
+    def test_initialization_makes_only_mounted_public_scripts_readable(self):
+        folder = controller.ROOT / 'postgres'
+        folder.mkdir()
+        for name in ('init.sh', 'grant-runtime.sh'):
+            path = folder / name
+            path.write_text('#!/bin/sh\nexit 0\n')
+            os.chmod(str(path), 0o600)
+        controller.initialize()
+        if os.name == 'posix':
+            for path in folder.iterdir():
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            self.assertEqual((controller.SHARED / 'secrets').stat().st_mode & 0o777, 0o700)
+
     def test_migration_failure_retains_previous_release_and_maintenance(self):
         previous = dict(self.release, commit='d' * 40)
         controller.atomic_json(controller.SHARED / 'current.json', previous)
@@ -97,6 +113,50 @@ class ControllerTests(unittest.TestCase):
             controller.deploy(self.release)
         docker.assert_not_called()
         health.assert_called_once()
+
+    def test_failed_command_diagnostics_stay_private_and_out_of_status(self):
+        with self.assertRaises(RuntimeError):
+            controller.execute([sys.executable, '-c', 'import sys; sys.stderr.write("private diagnostic"); sys.exit(3)'])
+        failure = json.loads((controller.SHARED / 'last-command-failure.json').read_text())
+        self.assertEqual(failure['exitCode'], 3)
+        self.assertEqual(failure['stderr'], 'private diagnostic')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['control.py', 'status']), contextlib.redirect_stdout(output):
+            controller.main()
+        self.assertNotIn('private diagnostic', output.getvalue())
+
+    def test_initial_retry_refuses_existing_user_records_before_migration(self):
+        (controller.SHARED / 'database').mkdir()
+        calls = []
+        def database(release, *args, **kwargs):
+            calls.append(args)
+            return 'public.users' if 'to_regclass' in args[-1] else '1'
+        with patch.object(controller, 'compose', side_effect=database):
+            with self.assertRaises(RuntimeError):
+                controller.deploy(self.release, initial_retry=True)
+        self.assertFalse(any('migrate' in args or 'down' in args for args in calls))
+        self.assertIsNone(controller.current())
+
+    def test_initial_retry_resumes_without_resetting_an_empty_staging_database(self):
+        (controller.SHARED / 'database').mkdir()
+        calls = []
+        def database(release, *args, **kwargs):
+            calls.append(args)
+            return ''
+        with patch.object(controller, 'compose', side_effect=database), patch.object(controller, 'smoke'):
+            controller.deploy(self.release, initial_retry=True)
+        self.assertEqual(controller.current(), self.release)
+        self.assertFalse(any('down' in args or 'pg_restore' in args for args in calls))
+
+    def test_owner_diagnostics_redact_passwords_from_both_output_streams(self):
+        secret = (controller.SHARED / 'secrets/runtime_password').read_text()
+        controller.atomic_json(controller.SHARED / 'last-command-failure.json',
+                               {'program': 'docker', 'exitCode': 1, 'stdout': secret, 'stderr': secret})
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            controller.diagnostics()
+        self.assertNotIn(secret, output.getvalue())
+        self.assertIn('[redacted]', output.getvalue())
 
 
 if __name__ == '__main__':

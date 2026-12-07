@@ -1,0 +1,199 @@
+{
+  "startedAt": "2026-12-07T01:39:34.485Z",
+  "url": "https://localhost:32769",
+  "fixture": "SAMPLE ONLY — not customer or bank data",
+  "steps": [
+    {
+      "name": "Authentication: bootstrap, forced password change and secure session",
+      "startedAt": "2026-12-07T01:39:34.859Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:39:40.684Z"
+    },
+    {
+      "name": "Geography: full hierarchy and independent second village",
+      "startedAt": "2026-12-07T01:39:40.685Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:39:44.176Z"
+    },
+    {
+      "name": "Groups: create, edit, activate, deactivate and reactivate",
+      "startedAt": "2026-12-07T01:39:44.177Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T01:39:48.584Z"
+    },
+    {
+      "name": "Users and dynamic roles: separate makers, reviewers, Admins, CO and CRP",
+      "startedAt": "2026-12-07T01:39:48.585Z",
+      "status": "FAIL",
+      "error": "locator.selectOption: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog').getByLabel(/^Permissions\\s*\\*?$/).first()\u001b[22m\n\u001b[2m    - locator resolved to <select multiple size=\"6\" _ngcontent-ng-c2892109365=\"\" class=\"ng-untouched ng-pristine ng-invalid\" id=\"f4472b4a6-754a-4ce6-b9eb-d74f808c4f96permissions\">…</select>\u001b[22m\n\u001b[2m  - attempting select option action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible and enabled\u001b[22m\n\u001b[2m      - did not find some options\u001b[22m\n\u001b[2m    - retrying select option action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible and enabled\u001b[22m\n\u001b[2m      - did not find some options\u001b[22m\n\u001b[2m    - retrying select option action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    59 × waiting for element to be visible and enabled\u001b[22m\n\u001b[2m       - did not find some options\u001b[22m\n\u001b[2m     - retrying select option action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at fill (C:\\Users\\gk110\\OneDrive\\Desktop\\project\\codex\\SHG\\frontend\\tools\\full-cycle.mjs:80:75)\n    at command (C:\\Users\\gk110\\OneDrive\\Desktop\\project\\codex\\SHG\\frontend\\tools\\full-cycle.mjs:99:44)\n    at async file:///C:/Users/gk110/OneDrive/Desktop/project/codex/SHG/frontend/tools/full-cycle.mjs:166:7\n    at async step (C:\\Users\\gk110\\OneDrive\\Desktop\\project\\codex\\SHG\\frontend\\tools\\full-cycle.mjs:18:24)\n    at async file:///C:/Users/gk110/OneDrive/Desktop/project/codex/SHG/frontend/tools/full-cycle.mjs:156:3",
+      "finishedAt": "2026-12-07T01:40:18.851Z"
+    }
+  ],
+  "requests": [
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/groups/a76760b2-4229-4851-a7ab-42414c4d71c5",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/a76760b2-4229-4851-a7ab-42414c4d71c5/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/a76760b2-4229-4851-a7ab-42414c4d71c5/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/a76760b2-4229-4851-a7ab-42414c4d71c5/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/96416bff-ac20-420d-9692-87fe946dedfa/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=100",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    }
+  ],
+  "snapshots": {},
+  "errors": [],
+  "status": "FAIL",
+  "finishedAt": "2026-12-07T01:40:18.852Z"
+}

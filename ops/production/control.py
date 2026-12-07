@@ -32,6 +32,9 @@ def execute(args, output=None, environment=None):
                             env=environment, universal_newlines=output is None, timeout=900)
     if result.returncode:
         # Docker/backup stderr may include interpolated configuration. Keep it private.
+        message = result.stderr.decode('utf-8', errors='replace') if isinstance(result.stderr, bytes) else result.stderr
+        atomic_json(SHARED / 'last-command-failure.json', {'program': args[0], 'exitCode': result.returncode,
+                    'stderr': message, 'stdout': result.stdout if output is None else None, 'arguments': args})
         raise RuntimeError('Command failed (exit {}): {}'.format(result.returncode, args[0]))
     return result.stdout.strip() if output is None else None
 
@@ -75,6 +78,12 @@ def atomic_json(path, value):
     temporary.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
     os.chmod(str(temporary), 0o600)
     temporary.replace(path)
+
+
+def progress(name):
+    atomic_json(SHARED / 'progress.json', {'step': name,
+                'at': datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    print('NammaSHG step: ' + name, flush=True)
 
 
 def current():
@@ -185,7 +194,42 @@ def smoke():
                 raise RuntimeError('Release health check failed')
 
 
-def deploy(release):
+def assert_empty_initial_database(release):
+    if read_config()['mode'] != 'staging' or current() is not None:
+        raise RuntimeError('Initial retry is restricted to staging without an active release')
+    for table in ('users', 'shg_loans', 'repayment_drafts', 'financial_ledger_batches'):
+        present = compose(release, 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', 'shg', '-X', '-At',
+                          '-v', 'ON_ERROR_STOP=1', '-c', "SELECT to_regclass('public." + table + "')")
+        if present:
+            count = compose(release, 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', 'shg', '-X', '-At',
+                            '-v', 'ON_ERROR_STOP=1', '-c', 'SELECT count(*) FROM public.' + table)
+            if count != '0':
+                raise RuntimeError('Initial retry refused: existing application records require reviewed recovery')
+
+
+def diagnostics():
+    """Operator-only output; the forced CI key intentionally cannot invoke it."""
+    path = SHARED / 'last-command-failure.json'
+    if not path.exists():
+        print('No retained command failure yet. Retry through the updated controller to capture it.')
+        return
+    failure = json.loads(path.read_text(encoding='utf-8'))
+    text = '\n'.join([failure.get('stdout') or '', failure.get('stderr') or ''])
+    for path in (SHARED / 'secrets').iterdir():
+        if path.is_file():
+            secret = path.read_text(encoding='utf-8').strip()
+            if secret:
+                text = text.replace(secret, '[redacted]')
+    config = SHARED / 'backup-environment.json'
+    if config.exists():
+        for key, secret in json.loads(config.read_text(encoding='utf-8')).items():
+            if key in ('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY') and secret:
+                text = text.replace(secret, '[redacted]')
+    print('Failed program:', failure['program'], 'Exit:', failure['exitCode'])
+    print('\n'.join(text.splitlines()[-80:])[-12000:])
+
+
+def deploy(release, initial_retry=False):
     release = validate_release(release)
     config = read_config()
     assert_production_ready(config)
@@ -193,14 +237,21 @@ def deploy(release):
         raise RuntimeError('At least 5 GiB free disk is required')
     with lock():
         previous = current()
-        if previous is None and (SHARED / 'database/PG_VERSION').exists():
-            raise RuntimeError('Existing database without release metadata: recover metadata before deploying')
+        # The postgres-owned 0700 directory cannot be traversed by agent; inspect
+        # the directory itself, not PG_VERSION inside it.
+        if initial_retry:
+            progress('verify empty first-attempt staging database')
+            assert_empty_initial_database(release)
+        elif previous is None and (SHARED / 'database').is_dir():
+            raise RuntimeError('Existing database without release metadata: use the guarded staging retry or reviewed recovery')
         if previous == release:
             smoke()
             print('Release already active; health verified.')
             return
         atomic_json(SHARED / 'attempt.json', release)
+        progress('validate configuration')
         compose(release, 'config', '--quiet')
+        progress('pull immutable images')
         compose(release, 'pull', 'db', 'migrate', 'grant-runtime', 'backend', 'web')
         if config.get('scannerHost') == 'clamav':
             compose(release, '--profile', 'scanning', 'pull', 'clamav')
@@ -208,21 +259,28 @@ def deploy(release):
         marker.touch(mode=0o644, exist_ok=True)
         try:
             if previous:
+                progress('coordinated backup')
                 backup(previous, require_offsite=config['mode'] == 'production')
             if previous:
                 compose(previous, 'stop', '-t', '60', 'backend')
+            progress('start PostgreSQL')
             compose(release, 'up', '-d', '--wait', 'db')
+            progress('run Flyway migration')
             compose(release, 'run', '--rm', '--no-deps', 'migrate')
+            progress('apply restricted runtime grants')
             compose(release, 'run', '--rm', '--no-deps', 'grant-runtime')
             if config.get('scannerHost') == 'clamav':
                 compose(release, '--profile', 'scanning', 'up', '-d', '--wait', 'clamav')
+            progress('start backend')
             compose(release, 'up', '-d', '--no-deps', '--wait', 'backend')
+            progress('start web')
             compose(release, 'up', '-d', '--no-deps', '--wait', 'web')
             marker.unlink()
             smoke()
             if previous:
                 atomic_json(SHARED / 'previous.json', previous)
             atomic_json(SHARED / 'current.json', release)
+            progress('release healthy')
             print('Release {} active ({}).'.format(release['commit'], config['mode']))
         except Exception:
             marker.touch(mode=0o644, exist_ok=True)
@@ -233,6 +291,13 @@ def deploy(release):
 def initialize():
     if ROOT.is_symlink():
         raise RuntimeError('Deployment root must not be a symlink')
+    # Extraction under a private umask may turn archive mode 0644 into 0600.
+    # These public scripts are individual read-only bind mounts, read by the
+    # postgres (999) / grant-job (10001) users, not the host agent user.
+    for name in ('init.sh', 'grant-runtime.sh'):
+        script = ROOT / 'postgres' / name
+        if script.is_file():
+            os.chmod(str(script), 0o644)
     for path in (SHARED, SHARED / 'secrets', SHARED / 'backup-work'):
         path.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(str(path), 0o700)
@@ -253,7 +318,7 @@ def initialize():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=['initialize', 'deploy', 'backup', 'bootstrap', 'status', 'smoke'])
+    parser.add_argument('operation', choices=['initialize', 'deploy', 'retry-initial', 'diagnostics', 'backup', 'bootstrap', 'status', 'smoke'])
     parser.add_argument('--full-admin', action='store_true', help='Explicitly select all reviewed permissions for first Admin only')
     args = parser.parse_args()
     if args.operation == 'initialize':
@@ -263,6 +328,13 @@ def main():
         if len(payload) > 2048:
             raise ValueError('Release manifest too large')
         deploy(json.loads(payload.decode('utf-8')))
+    elif args.operation == 'retry-initial':
+        path = SHARED / 'attempt.json'
+        if not path.is_file():
+            raise RuntimeError('No recorded initial deployment attempt to retry')
+        deploy(json.loads(path.read_text(encoding='utf-8')), initial_retry=True)
+    elif args.operation == 'diagnostics':
+        diagnostics()
     elif args.operation == 'backup':
         with lock():
             release = current()
@@ -286,8 +358,10 @@ def main():
         smoke()
         print('Read-only application smoke passed.')
     else:
+        metadata = SHARED / 'progress.json'
         print(json.dumps({'release': current(), 'mode': read_config()['mode'],
-                          'maintenance': (SHARED / 'control' / 'maintenance').exists()}))
+                          'maintenance': (SHARED / 'control' / 'maintenance').exists(),
+                          'progress': json.loads(metadata.read_text(encoding='utf-8')) if metadata.exists() else None}))
 
 
 if __name__ == '__main__':

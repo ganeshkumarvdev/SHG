@@ -38,3 +38,9 @@ Completed after initial staging: the operator ran `admin-setup.sh`; a trusted SH
 5. Upgrade to 8 GB for local ClamAV (or configure a private remote scanner), complete client/device/load acceptance and explicitly enable production mode. Staging never bypasses the mandatory receipt scanner.
 
 The initial backup tooling uses logical dumps plus receipt archives and short API maintenance windows. It is **not** WAL/PITR and does not replace the recommendation to agree a suitably small financial data-loss window before live use. No automatic financial-database rollback is provided.
+
+## First hosted release execution
+
+Published acceptance fixes in `0da2854` and CI/CD configuration in `d7d9052`. [Release run 47769710057](https://github.com/gk1106/SHG/actions/runs/47769710057) passed both reusable verification jobs and private image publishing. Its server deployment failed on a Docker command after enabling SHG maintenance; no release was marked healthy and no database rollback was attempted. Server status remains `release: null`, `mode: staging`, `maintenance: true`.
+
+The original controller suppressed Docker output without retaining a diagnostic copy. A local correction now records both streams privately and exposes safe progress steps. Twelve local controller tests pass, including private-status exclusion, password redaction, refusal to retry a staging database with application records, and a non-destructive empty-database retry. That correction is not yet installed on the server. The operator's read-only container listing confirms only the healthy SHG PostgreSQL container exists; the migration/grant phase has not reached backend startup. A manual `docker compose logs` command lacked its dynamic environment settings; this is separate from the underlying deployment failure. The reviewed operator-only retry/diagnostic commands will load the saved manifest and capture the actual failing command without resetting data.
