@@ -44,7 +44,7 @@ import { ProofViewer } from '../../shared/proof-viewer';
     } @else if (missing().length) {
       <section class="surface">
         <h2>{{ p.t('Select a record to continue') }}</h2>
-        <form (ngSubmit)="setContext()" class="context-form">
+        <form [formGroup]="contextForm" (ngSubmit)="setContext()" class="context-form">
           @for (key of missing(); track key) {
             <label>{{ title(key) }}<input [formControl]="contextControl(key)" required /></label>
           }
@@ -54,7 +54,7 @@ import { ProofViewer } from '../../shared/proof-viewer';
       </section>
     } @else {
       @if (resource().search || resource().filters?.length) {
-        <form class="surface filter-bar" (ngSubmit)="applyFilters()">
+        <form [formGroup]="filterForm" class="surface filter-bar" (ngSubmit)="applyFilters()">
           @if (resource().search) {
             <label>{{ p.t('Search') }}<input [formControl]="search" type="search" /></label>
           }

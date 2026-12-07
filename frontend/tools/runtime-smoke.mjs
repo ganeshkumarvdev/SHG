@@ -36,6 +36,17 @@ try {
   await dialog.getByRole('button', { name: 'Review', exact: true }).click(); await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(dialog.getByRole('status')).toContainText('Saved successfully'); await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Synthetic browser group', { exact: true })).toBeVisible();
+  // Verify real user creation as well as group creation; no request interception or test-only API.
+  await page.goto(base + '/work/users'); await page.getByRole('button', { name: 'Create user', exact: true }).click();
+  const userDialog = page.getByRole('dialog');
+  await userDialog.getByLabel('Login', { exact: false }).fill('browser-test-staff');
+  await userDialog.getByLabel('Temporary password', { exact: false }).fill('Browser-Staff-Temporary-2026');
+  await userDialog.getByLabel('Reason', { exact: false }).fill('Disposable user creation acceptance');
+  await userDialog.getByRole('button', { name: 'Review', exact: true }).click();
+  await userDialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(userDialog.getByRole('status')).toContainText('Saved successfully');
+  await userDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByText('browser-test-staff', { exact: true })).toBeVisible();
   // Navigate a real loan into private evidence and preserve the quarantine gate.
   await page.goto(base + '/work/loans'); await page.getByRole('button', { name: /Open/ }).first().click();
   await page.getByRole('navigation', { name: 'Record workflows' }).getByRole('link', { name: 'Payments', exact: true }).click();

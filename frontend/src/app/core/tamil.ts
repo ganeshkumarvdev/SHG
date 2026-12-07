@@ -1,5 +1,16 @@
 // UI translations. Bank references, staff-entered facts and audit reasons retain their source language.
 export const tamilExtra: Record<string, string> = {
+  'This field is required.': 'இந்த விவரம் தேவை.',
+  'No villages are available. Add an area of type Village in Geography first.':
+    'கிராமங்கள் இல்லை. முதலில் பகுதிகள் பிரிவில் கிராமம் வகையைச் சேர்க்கவும்.',
+  'Use 2–60 letters, numbers, underscores or hyphens. Start with a letter or number; no spaces.':
+    '2 முதல் 60 எழுத்துகள், எண்கள், அடிக்கோடு அல்லது இணைப்புக்கோடு பயன்படுத்தவும். எழுத்து அல்லது எண்ணில் தொடங்கவும். இடைவெளி கூடாது.',
+  'Use today or an earlier formation date.':
+    'இன்றைய நாள் அல்லது அதற்கு முந்தைய தொடக்க நாளைப் பயன்படுத்தவும்.',
+  'Use 3–150 characters, starting with a letter or number. No spaces; . _ @ + - are allowed.':
+    'எழுத்து அல்லது எண்ணில் தொடங்கி 3 முதல் 150 குறிகளைப் பயன்படுத்தவும். இடைவெளி கூடாது. . _ @ + - பயன்படுத்தலாம்.',
+  'Create a Village in Geography first, then select it when creating the group. A district or block cannot be used as the village.':
+    'முதலில் பகுதிகள் பிரிவில் கிராமத்தைச் சேர்க்கவும். குழுவை உருவாக்கும்போது அந்தக் கிராமத்தைத் தேர்ந்தெடுக்கவும். மாவட்டம் அல்லது வட்டாரத்தைத் தேர்ந்தெடுக்க முடியாது.',
   'Your group. Your progress.': 'நம் குழு. நம் முன்னேற்றம்.',
   'Manage SHG groups, bank loans and payment records in one place.':
     'சுய உதவிக் குழுக்கள், வங்கிக் கடன்கள் மற்றும் செலுத்திய தொகைகளை ஒரே இடத்தில் நிர்வகிக்கவும்.',
@@ -117,6 +128,9 @@ export const tamilExtra: Record<string, string> = {
   'Create bank': 'வங்கியை உருவாக்கு',
   'Edit bank': 'வங்கியைத் திருத்து',
   Active: 'செயலில் உள்ளது',
+  'Include inactive': 'செயலற்ற பதிவுகளையும் உள்ளடக்கு',
+  'Download this PDF and open it in your PDF reader to verify the evidence.':
+    'ஆதாரத்தைச் சரிபார்க்க இந்த PDF கோப்பைப் பதிவிறக்கி உங்கள் PDF வாசிப்பானில் திறக்கவும்.',
   Branches: 'வங்கிக் கிளைகள்',
   'Create branch': 'கிளையை உருவாக்கு',
   'Edit branch': 'கிளையைத் திருத்து',

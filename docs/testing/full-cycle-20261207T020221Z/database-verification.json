@@ -1,0 +1,290 @@
+{
+  "real_scanner_version": "ClamAV 1.5.5/28203/Sun Dec  6 06:28:47 2026",
+  "unbalanced_original_batches": 0,
+  "unbalanced_reversal_batches": 0,
+  "duplicate_submission_postings": 0,
+  "original_batch_count": 5,
+  "reversal_batch_count": 1,
+  "audit_actions": [
+    {
+      "action": "ADMIN_BOOTSTRAPPED",
+      "records": 1
+    },
+    {
+      "action": "BANK_CREATED",
+      "records": 1
+    },
+    {
+      "action": "BANK_MATCH_UNLINKED",
+      "records": 1
+    },
+    {
+      "action": "BANK_STATEMENT_IMPORTED",
+      "records": 1
+    },
+    {
+      "action": "BANK_TRANSACTION_MATCHED",
+      "records": 6
+    },
+    {
+      "action": "BANK_UPDATED",
+      "records": 2
+    },
+    {
+      "action": "BRANCH_CREATED",
+      "records": 1
+    },
+    {
+      "action": "BRANCH_UPDATED",
+      "records": 2
+    },
+    {
+      "action": "CLOSURE_EVIDENCE_SCANNED",
+      "records": 1
+    },
+    {
+      "action": "CLOSURE_EVIDENCE_UPLOADED",
+      "records": 1
+    },
+    {
+      "action": "GEOGRAPHY_CREATED",
+      "records": 6
+    },
+    {
+      "action": "GROUP_CREATED",
+      "records": 2
+    },
+    {
+      "action": "GROUP_STATUS_CHANGED",
+      "records": 4
+    },
+    {
+      "action": "GROUP_UPDATED",
+      "records": 1
+    },
+    {
+      "action": "LOAN_ALLOCATION_SELECTED",
+      "records": 3
+    },
+    {
+      "action": "LOAN_APPROVED",
+      "records": 3
+    },
+    {
+      "action": "LOAN_CLOSURE_APPROVED",
+      "records": 1
+    },
+    {
+      "action": "LOAN_CLOSURE_REQUESTED",
+      "records": 1
+    },
+    {
+      "action": "LOAN_CLOSURE_VERIFICATION_VERIFIED",
+      "records": 1
+    },
+    {
+      "action": "LOAN_FOLLOWUP_RECORDED",
+      "records": 2
+    },
+    {
+      "action": "LOAN_REGISTERED",
+      "records": 3
+    },
+    {
+      "action": "LOAN_SCHEDULE_CAPTURED",
+      "records": 3
+    },
+    {
+      "action": "LOGIN",
+      "records": 25
+    },
+    {
+      "action": "LOGOUT",
+      "records": 2
+    },
+    {
+      "action": "MEMBER_CONTACTS_UPDATED",
+      "records": 1
+    },
+    {
+      "action": "MEMBER_REGISTERED",
+      "records": 10
+    },
+    {
+      "action": "MEMBERSHIP_CREATED",
+      "records": 1
+    },
+    {
+      "action": "MEMBERSHIP_ENDED",
+      "records": 1
+    },
+    {
+      "action": "NOTIFICATION_READ",
+      "records": 1
+    },
+    {
+      "action": "PASSWORD_CHANGED",
+      "records": 7
+    },
+    {
+      "action": "PASSWORD_RESET_COMPLETED",
+      "records": 1
+    },
+    {
+      "action": "PASSWORD_RESET_ISSUED",
+      "records": 1
+    },
+    {
+      "action": "PAYMENT_EVIDENCE_DOWNLOADED",
+      "records": 10
+    },
+    {
+      "action": "PAYMENT_EVIDENCE_SCANNED",
+      "records": 7
+    },
+    {
+      "action": "PAYMENT_EVIDENCE_UPLOADED",
+      "records": 7
+    },
+    {
+      "action": "PAYMENT_FINAL_APPROVED",
+      "records": 5
+    },
+    {
+      "action": "PAYMENT_REJECTED",
+      "records": 1
+    },
+    {
+      "action": "PAYMENT_RETURNED_FOR_CORRECTION",
+      "records": 1
+    },
+    {
+      "action": "PAYMENT_REVERSAL_APPROVED",
+      "records": 1
+    },
+    {
+      "action": "PAYMENT_REVERSAL_REQUESTED",
+      "records": 1
+    },
+    {
+      "action": "PAYMENT_SUBMITTED",
+      "records": 7
+    },
+    {
+      "action": "PAYMENT_VERIFIED",
+      "records": 5
+    },
+    {
+      "action": "REMINDER_POLICY_CONFIGURED",
+      "records": 1
+    },
+    {
+      "action": "REMINDER_SCHEDULE_ATTEMPTED",
+      "records": 7
+    },
+    {
+      "action": "REMINDER_SCHEDULE_CONFIGURED",
+      "records": 1
+    },
+    {
+      "action": "REMINDERS_RUN",
+      "records": 8
+    },
+    {
+      "action": "REPAYMENT_ALLOCATION_PREPARED",
+      "records": 5
+    },
+    {
+      "action": "REPAYMENT_DRAFT_CANCELLED",
+      "records": 1
+    },
+    {
+      "action": "REPAYMENT_DRAFT_CREATED",
+      "records": 7
+    },
+    {
+      "action": "REPAYMENT_DRAFT_REVISED",
+      "records": 1
+    },
+    {
+      "action": "REPORT_EXPORTED",
+      "records": 2
+    },
+    {
+      "action": "REVERSAL_EVIDENCE_SCANNED",
+      "records": 1
+    },
+    {
+      "action": "REVERSAL_EVIDENCE_UPLOADED",
+      "records": 1
+    },
+    {
+      "action": "ROLE_ASSIGNED",
+      "records": 9
+    },
+    {
+      "action": "ROLE_CREATED",
+      "records": 3
+    },
+    {
+      "action": "ROLE_PERMISSIONS_CHANGED",
+      "records": 7
+    },
+    {
+      "action": "ROLE_REVOKED",
+      "records": 3
+    },
+    {
+      "action": "ROLE_UPDATED",
+      "records": 6
+    },
+    {
+      "action": "USER_ACTIVATED",
+      "records": 3
+    },
+    {
+      "action": "USER_CREATED",
+      "records": 7
+    },
+    {
+      "action": "USER_DEACTIVATED",
+      "records": 3
+    }
+  ],
+  "loan_states": [
+    {
+      "registration_reference": "UAT-LOAN-FOREIGN",
+      "status": "ACTIVE"
+    },
+    {
+      "registration_reference": "UAT-LOAN-MAIN",
+      "status": "CLOSED"
+    },
+    {
+      "registration_reference": "UAT-LOAN-SECOND",
+      "status": "ACTIVE"
+    }
+  ],
+  "flyway_versions": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20"
+  ]
+}

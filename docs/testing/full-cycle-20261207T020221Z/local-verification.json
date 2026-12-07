@@ -1,0 +1,18 @@
+{
+  "verifiedAt": "2026-12-07T02:14:31.162385+00:00",
+  "url": "https://localhost:8443",
+  "schemaVersion": 20,
+  "backendHealthy": true,
+  "postgresHealthy": true,
+  "clamavHealthy": true,
+  "loginStatus": 200,
+  "csrfStatus": 200,
+  "currentFrontendServed": true,
+  "preservedRecordCounts": {
+    "users": 2,
+    "groups": 1,
+    "members": 1,
+    "loans": 0
+  },
+  "disposableStackRemoved": true
+}

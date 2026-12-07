@@ -1,5 +1,12 @@
 import { Component, input, inject, OnInit, signal } from '@angular/core';
-import { ReactiveFormsModule, FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
+import {
+  ReactiveFormsModule,
+  FormArray,
+  FormControl,
+  FormGroup,
+  Validators,
+  ValidatorFn,
+} from '@angular/forms';
 import { Api, Data, Page, at, problem } from '../core/api';
 import { Preferences } from '../core/preferences';
 import { Field } from '../features/workspace/catalog';
@@ -13,11 +20,38 @@ export function control(field: Field, data: Data = {}): FormControl | FormArray 
   let value = at(data, field.from ?? field.key);
   if (value === undefined)
     value = field.value ?? (field.type === 'checkbox' ? false : field.type === 'multi' ? [] : '');
-  const validators = [];
-  if (field.required && field.type !== 'checkbox') validators.push(Validators.required);
+  const validators: ValidatorFn[] = [];
+  if (field.required && field.type !== 'checkbox')
+    validators.push(Validators.required, (c) =>
+      typeof c.value === 'string' && !c.value.trim() ? { required: true } : null,
+    );
   if (field.type === 'money') validators.push(Validators.pattern(/^\d{1,16}(\.\d{1,2})?$/));
   if (field.type === 'number') validators.push(Validators.min(0), Validators.pattern(/^\d+$/));
   if (field.max) validators.push(Validators.maxLength(field.max));
+  if (field.pattern) validators.push(Validators.pattern(field.pattern));
+  if (field.passwordPolicy)
+    validators.push((c) => {
+      const password = String(c.value ?? '');
+      return [...password].length < 12 ||
+        new TextEncoder().encode(password).length > 72 ||
+        !password.trim()
+        ? { passwordPolicy: true }
+        : null;
+    });
+  if (field.notFuture)
+    validators.push((c) => {
+      if (!c.value) return null;
+      const parts = new Intl.DateTimeFormat('en', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const part = (name: string) => parts.find((p) => p.type === name)?.value;
+      return String(c.value) > `${part('year')}-${part('month')}-${part('day')}`
+        ? { futureDate: true }
+        : null;
+    });
   return new FormControl(value, validators);
 }
 export function form(fields: Field[], data: Data = {}): FormGroup {
@@ -121,10 +155,19 @@ export function payload(fields: Field[], group: FormGroup): Data {
           @if (more()[field.key]) {
             <button type="button" (click)="loadMore(field)">{{ p.t('Load more options') }}</button>
           }
+          @if (field.hint) {
+            <small class="hint">{{ p.t(field.hint!) }}</small>
+          }
+          @if (
+            loaded()[field.key] &&
+            !options()[field.key]?.length &&
+            field.emptyHint &&
+            !errors()[field.key]
+          ) {
+            <p class="notice" role="status">{{ p.t(field.emptyHint!) }}</p>
+          }
           @if (item(field).invalid && item(field).touched) {
-            <small class="field-error"
-              >{{ p.t('Enter a valid value for') }} {{ p.t(field.label) }}.</small
-            >
+            <small class="field-error" role="alert">{{ fieldError(field) }}</small>
           }
           @if (errors()[field.key]) {
             <small class="field-error">{{ errors()[field.key] }}</small>
@@ -145,6 +188,7 @@ export class Fields implements OnInit {
   private api = inject(Api);
   options = signal<Partial<Record<string, { value: string; label: string }[]>>>({});
   errors = signal<Record<string, string>>({});
+  loaded = signal<Record<string, boolean>>({});
   more = signal<Record<string, number>>({});
   private paths: Record<string, string> = {};
   private generations: Record<string, number> = {};
@@ -154,6 +198,14 @@ export class Fields implements OnInit {
   }
   item(field: Field) {
     return this.group().controls[field.key] as FormControl;
+  }
+  fieldError(field: Field) {
+    if (this.item(field).hasError('required'))
+      return this.p.t(field.label) + ': ' + this.p.t('This field is required.');
+    return (
+      this.p.t(field.hint ?? 'Enter a valid value for') +
+      (field.hint ? '' : ' ' + this.p.t(field.label))
+    );
   }
   array(field: Field) {
     return this.group().controls[field.key] as FormArray<FormGroup>;
@@ -202,6 +254,7 @@ export class Fields implements OnInit {
           if (this.paths[field.key] === path) return;
           if (this.paths[field.key]) this.item(field).reset(field.type === 'multi' ? [] : '');
           this.paths[field.key] = path;
+          this.loaded.update((values) => ({ ...values, [field.key]: false }));
           this.options.update((o) => ({ ...o, [field.key]: [] }));
           this.more.update((m) => ({ ...m, [field.key]: 0 }));
           if (path.includes('//')) return;
@@ -225,6 +278,10 @@ export class Fields implements OnInit {
       const rows = Array.isArray(result) ? result : result.items;
       const options = rows
         .filter((row) => field.key !== 'evidenceIds' || at(row, 'status') === 'CLEAN')
+        .filter(
+          (row) =>
+            !field.optionFilter || at(row, field.optionFilter.field) === field.optionFilter.value,
+        )
         .map((row) => {
           if (typeof row === 'string') return { value: row, label: row.replaceAll('_', ' ') };
           const r = row as Data;
@@ -254,6 +311,7 @@ export class Fields implements OnInit {
           !Array.isArray(result) && (page + 1) * 100 < result.totalElements ? page + 1 : 0,
       }));
       this.errors.update((e) => ({ ...e, [field.key]: '' }));
+      this.loaded.update((values) => ({ ...values, [field.key]: true }));
     } catch (error) {
       this.errors.update((e) => ({ ...e, [field.key]: problem(error) }));
     }

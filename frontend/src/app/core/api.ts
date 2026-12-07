@@ -147,6 +147,8 @@ export class Api {
 export function problem(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     const codes: Record<string, string> = {
+      INVALID_VILLAGE:
+        'Select an existing village. Add an area of type Village in Geography before creating a group.',
       EVIDENCE_SCAN_UNAVAILABLE:
         'Receipt scanning is unavailable. The file remains quarantined; try scanning again when the service returns.',
       PAYMENT_PROOF_REQUIRED:

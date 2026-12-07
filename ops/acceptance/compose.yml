@@ -1,0 +1,22 @@
+# Isolated full-cycle testing alongside the user's localhost:8443 stack.
+services:
+  backend:
+    environment:
+      SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: '172\.30\.99\.2'
+      SHG_EVIDENCE_SCANNER_HOST: clamav
+      SHG_REMINDERS_SCHEDULER_ENABLED: 'true'
+      SHG_REMINDERS_WORKER_DELAY_MS: '1000'
+      SHG_SECURITY_LOGIN_ADDRESS_LIMIT: '2000'
+      SHG_SECURITY_LOGIN_ACCOUNT_LIMIT: '1000'
+  nginx:
+    volumes:
+      - ./.local/full-cycle-dist/browser:/usr/share/nginx/html:ro
+    networks:
+      proxy:
+        ipv4_address: 172.30.99.2
+networks:
+  proxy:
+    ipam:
+      config: !override
+        - subnet: 172.30.99.0/29
+          ip_range: 172.30.99.4/30

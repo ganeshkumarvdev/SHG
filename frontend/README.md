@@ -78,4 +78,15 @@ Browser component-contract tests use labelled synthetic data exclusively in `e2e
 
 ## Current verification
 
-Production build/artifact checks, 9 unit tests, 24 desktop/mobile browser tests and the real styled HTTPS/PostgreSQL smoke pass. The accompanying backend verification passes 244 tests. The full npm audit reports zero vulnerabilities at handoff. [Screenshots and review](../docs/frontend/README.md) use synthetic acceptance data only. Client UAT, real antivirus-engine acceptance, physical-device install checks and production deployment remain release checks.
+Production build/artifact checks, 11 unit tests, 30 desktop/mobile browser tests and the real styled HTTPS/PostgreSQL smoke pass. The accompanying backend verification passes 244 tests. The full npm audit reports zero vulnerabilities at handoff. [Screenshots and review](../docs/frontend/README.md) use synthetic acceptance data only. Client UAT, real antivirus-engine acceptance, physical-device install checks and production deployment remain release checks.
+
+## Group and user creation
+
+Both are implemented. Creation forms now check the existing backend rules before sending requests:
+
+- Create an area of type **VILLAGE** in Geography before creating a group. The group village picker excludes states, districts, blocks and panchayats.
+- Group codes must contain 2-60 letters/numbers/underscores/hyphens, start with a letter or number, and contain no spaces. Group names may contain spaces. Formation dates cannot be in the future. A reason is required for the audit history.
+- New user logins must contain 3-150 characters, start with a letter or number, contain no spaces and use only letters/numbers plus `. _ @ + -`. Temporary passwords need at least 12 Unicode characters and at most 72 UTF-8 bytes. A reason is required.
+- New users must change their temporary password on first login. Assign their roles/scopes explicitly afterward; creating an account does not automatically give it group access.
+
+If a 400 persists, collect the request URL, non-secret payload fields and Response JSON. Never share temporary passwords, cookies or CSRF tokens.

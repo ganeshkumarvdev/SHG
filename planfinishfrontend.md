@@ -98,3 +98,23 @@ Started on the user's request after implementation: `https://localhost:8443`, Co
 ## Local development origin correction
 
 The reported CSRF failure was HTTP 421 from the HTTP `127.0.0.1:4200` development origin, whose forwarded Host did not match local Nginx. `npm start` now defaults to HTTPS on localhost, and the development proxy rewrites its upstream Host correctly. Mock browser tests use an explicit HTTP-only test server on port 4300; all 24 pass after the configuration change. Live login remains at `https://localhost:8443` (verified login page and CSRF endpoint both HTTP 200), or `https://localhost:4200` after restarting the development server. No rate-limit data or backend Host/session protections were weakened.
+
+## Creation-form validation correction ? 2026-12-07
+
+The reported request was `POST http://localhost:4200/api/v1/groups`, returning 400; the exact failed payload/response was not supplied, so its specific rejected value is not claimed as confirmed. Inspection found missing frontend constraints matching existing backend rules, and the local database had no villages at the original investigation.
+
+Implemented: group/code/login patterns, Unicode password-length/UTF-8-byte validation, whitespace-required checks, formation-date restriction, registration-reference length, VILLAGE-only choices, missing-village guidance and a specific INVALID_VILLAGE error message. Existing backend validation, authorization and audit rules were retained. Tamil guidance was added. Role creation retains its stricter uppercase code rule.
+
+Verification: 11 frontend unit tests and 30 desktop/mobile browser tests passed; typecheck, formatting, 170 controller-reference checks and production build/artifact checks passed. The disposable HTTPS runtime now creates both a group and a user through the actual UI and confirms their saved records, without request mocking. The full smoke passed and was cleaned up. The user's own data volumes were retained and the local app restarted afterward. No synthetic group/user was inserted into the persistent local testing database.
+
+After restart, the persistent local database contains 1 existing user, 1 existing village and 1 existing group. These are retained user records; the original missing-village observation was from the earlier investigation, not the resumed database state. The original failed request payload/response remains unavailable, so no exact rejected field is asserted. Updated frontend bytes and public CSRF were verified over https://localhost:8443.
+
+## Full-cycle acceptance — 2026-12-07
+
+Completed a separate, disposable real HTTPS business cycle with PostgreSQL and real ClamAV: 21 scenarios, all 52 implemented workspaces, and five supplemental security/document/PWA scenarios. Sample data covers two SHGs, ten members, three independently activated loans, receipt correction/rejection, independent posting, partial payment, full reversal, unapplied funds, bank matching and three-person loan closure. The saved local-testing records were not used for synthetic testing.
+
+Fixed filter/manual-context form submission, inactive bank/branch recovery filters, unsupported group-status choices, broken embedded PDF viewing and terminal rejection blocking loan closure. PDF evidence now uses a protected download; images retain in-app preview. Flyway V20 retains rejected evidence/decisions while excluding consistent completed rejections from pending-intake blockers.
+
+Final checks: 246 backend tests (45 unit/MVC + 201 integration), 11 frontend unit tests, 36 desktop/mobile regressions, typecheck, formatting, 170 endpoint references and production artifact checks passed. Ledger inspection found five balanced original batches, one balanced full reversal and no duplicate submission postings. Current workflow and detailed per-feature evidence: [acceptance report](docs/testing/FULL_CYCLE_ACCEPTANCE_REPORT.md) and [application workflow](docs/APPLICATION_WORKFLOW.md).
+
+This supersedes the earlier local-only scanner acceptance limitation: the full cycle used real ClamAV 1.5.5 and scanned actual PNG/PDF fixtures. Physical-device/client UAT and production deployment/backup acceptance remain open. Email/SMS and other explicitly deferred backend policies remain deferred. No GitHub push or production deployment was performed.

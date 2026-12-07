@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const groupId = '11111111-1111-4111-8111-111111111111';
 const loanId = '22222222-2222-4222-8222-222222222222';
@@ -128,6 +129,60 @@ async function fixture(
   });
 }
 
+test('filters submit without reloading and include inactive bank records', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/work/banks');
+  await page.getByLabel('Include inactive', { exact: true }).check();
+  const response = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === '/api/v1/banks' &&
+      new URL(r.url()).searchParams.get('includeInactive') === 'true',
+  );
+  await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
+  await response;
+  await expect(page.getByLabel('Include inactive', { exact: true })).toBeChecked();
+});
+
+test('manual workspace context opens the selected record without a native reload', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.goto('/work/memberships');
+  await page.locator('.context-form input').fill(groupId);
+  await page.locator('.context-form').getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp('groupId=' + groupId));
+  await expect(page.locator('.context-form')).toHaveCount(0);
+});
+
+test('private PDF evidence downloads intact without an embedded plugin', async ({ page }, info) => {
+  await fixture(page);
+  const pdf = Buffer.from('%PDF-1.4\nSynthetic regression fixture\n%%EOF');
+  await page.route('**/repayment-drafts/*/evidence**', (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/content'))
+      return route.fulfill({ body: pdf, contentType: 'application/pdf' });
+    return route.fulfill({
+      json: {
+        items: [{ id: 'proof', originalName: 'sample.pdf', status: 'CLEAN' }],
+        page: 0,
+        size: 20,
+        totalElements: 1,
+      },
+    });
+  });
+  await page.goto('/work/evidence?draftId=' + draftId);
+  await page.locator('tbody tr').getByRole('button', { name: /^Open/ }).click();
+  await page.getByRole('button', { name: 'View evidence', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('iframe')).toHaveCount(0);
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Download evidence', exact: true }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('sample.pdf');
+  const path = info.outputPath('sample.pdf');
+  await download.saveAs(path);
+  expect(await readFile(path)).toEqual(pdf);
+});
+
 test('sign in uses the JSON CSRF header and exposes no stored credentials', async ({ page }) => {
   await fixture(page);
   await page.goto('/login');
@@ -153,7 +208,10 @@ test('group creation reviews details and sends the exact backend contract', asyn
   // The geography fixture is intentionally empty: direct selection is not fabricated.
   await page.route('**/api/v1/geographical-units*', (route) =>
     route.fulfill({
-      json: { items: [{ id: 'village-id', name: 'Synthetic village' }], totalElements: 1 },
+      json: {
+        items: [{ id: 'village-id', name: 'Synthetic village', type: 'VILLAGE' }],
+        totalElements: 1,
+      },
     }),
   );
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -348,4 +406,77 @@ test('expired commands close private review dialogs before returning to login', 
   await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('group creation explains missing villages and does not send an invalid request', async ({
+  page,
+}) => {
+  await fixture(page);
+  let posted = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/groups')
+      posted++;
+  });
+  await page.goto('/work/groups');
+  await page.getByRole('button', { name: 'Create group', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('No villages are available.', { exact: false })).toBeVisible();
+  await dialog.getByLabel('Code', { exact: false }).fill('G');
+  await dialog.getByLabel('Name', { exact: false }).fill('Synthetic group');
+  await dialog.getByLabel('Reason', { exact: false }).fill('Test');
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
+  expect(posted).toBe(0);
+  await expect(dialog.getByRole('alert').filter({ hasText: 'letters, numbers' })).toBeVisible();
+});
+
+test('group village picker excludes districts', async ({ page }) => {
+  await fixture(page);
+  await page.route('**/api/v1/geographical-units*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: 'district', name: 'Synthetic district', type: 'DISTRICT' },
+          { id: 'village', name: 'Synthetic village', type: 'VILLAGE' },
+        ],
+        totalElements: 2,
+      },
+    }),
+  );
+  await page.goto('/work/groups');
+  await page.getByRole('button', { name: 'Create group', exact: true }).click();
+  const select = page.getByRole('dialog').getByLabel('Village', { exact: false });
+  await expect(select.locator('option')).toHaveCount(2);
+  await expect(select.locator('option', { hasText: 'Synthetic district' })).toHaveCount(0);
+});
+
+test('user creation validates first and submits the supported contract', async ({ page }) => {
+  await fixture(page);
+  let posted = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/users')
+      posted++;
+  });
+  await page.goto('/work/users');
+  await page.getByRole('button', { name: 'Create user', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Login', { exact: false }).fill('test leader');
+  await dialog.getByLabel('Temporary password', { exact: false }).fill('short');
+  await dialog.getByLabel('Reason', { exact: false }).fill('Create test staff');
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+  expect(posted).toBe(0);
+  await expect(dialog.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
+  await dialog.getByLabel('Login', { exact: false }).fill('test-leader');
+  await dialog.getByLabel('Temporary password', { exact: false }).fill('Valid-Test-Password-2026');
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+  const sent = page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/users',
+  );
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    login: 'test-leader',
+    temporaryPassword: 'Valid-Test-Password-2026',
+    reason: 'Create test staff',
+  });
+  await expect(dialog.getByRole('status')).toContainText('Saved successfully');
 });

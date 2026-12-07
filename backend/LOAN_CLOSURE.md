@@ -2,6 +2,8 @@
 
 V18 implements full-settlement loan closure: an authorized requester, a different verifier, and a third final Admin. It does not calculate interest/charges, waive debt, allocate receipts, create settlement adjustments, reopen loans, or close the SHG group. A zero schedule projection alone cannot close a loan.
 
+V20 corrects terminal rejection handling: a current submission rejected by verification or final Admin review is resolved non-posting intake and does not permanently block closure. Its draft, submitted facts, evidence and decision remain retained. Drafts, returned-for-correction claims, submitted/verified claims and mismatched current revisions remain blockers.
+
 ## Eligibility and financial meaning
 
 `GET /api/v1/loans/{loan}/closure-eligibility` returns the current loan version/status, financial fingerprint, business date and blocker codes. It evaluates the approved bank schedule, official net allocations, unapplied receipts, payment workflow state and all imported bank/payment matches. External bank confirmation and evidence are additional requirements even when the blocker list is empty.
@@ -12,7 +14,7 @@ V18 implements full-settlement loan closure: an authorized requester, a differen
 | LOAN_NOT_ACTIVE_OR_SETTLED | Loan is not ACTIVE or an existing SETTLED loan |
 | SCHEDULE_UNPAID | Any approved installment has a nonzero net unpaid amount |
 | UNAPPLIED_RECEIPTS | An unreversed receipt has unapplied funds; disposition is a separate future workflow |
-| UNRESOLVED_REPAYMENT | Non-cancelled intake lacks an approved latest submission, or current facts differ from submitted facts |
+| UNRESOLVED_REPAYMENT | Intake is pending or current facts differ from submitted facts; cancelled drafts and consistently rejected current submissions are terminal exceptions |
 | PAYMENT_REVERSAL_PENDING | An original payment has an undecided reversal request |
 | BANK_RECONCILIATION_SOURCE_REQUIRED | No bank payment statement source has been retained |
 | UNMATCHED_BANK_TRANSACTIONS | A canonical imported bank row lacks an active match |

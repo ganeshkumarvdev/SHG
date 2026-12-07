@@ -22,6 +22,12 @@ export interface Field {
   value?: unknown;
   from?: string;
   max?: number;
+  pattern?: string;
+  hint?: string;
+  passwordPolicy?: boolean;
+  notFuture?: boolean;
+  optionFilter?: { field: string; value: string };
+  emptyHint?: string;
 }
 export interface Action {
   label: string;
@@ -74,7 +80,15 @@ const reqRev = f('expectedRequestRevision', 'Request revision', 'number', true, 
 const select = (key: string, label: string, options: string[], extra: Partial<Field> = {}) =>
   f(key, label, 'select', true, { options, ...extra });
 const ref = (key: string, label: string, source: string, required = true) =>
-  f(key, label, 'select', required, { source });
+  f(key, label, 'select', required, {
+    source,
+    ...(key === 'villageId'
+      ? {
+          optionFilter: { field: 'type', value: 'VILLAGE' },
+          emptyHint: 'No villages are available. Add an area of type Village in Geography first.',
+        }
+      : {}),
+  });
 const action = (
   label: string,
   path: string,
@@ -83,7 +97,11 @@ const action = (
   extra: Partial<Action> = {},
 ): Action => ({ label, path, permission, fields, ...extra });
 const base = [
-  f('code', 'Code', 'text', true, { max: 60 }),
+  f('code', 'Code', 'text', true, {
+    max: 60,
+    pattern: '[A-Za-z0-9][A-Za-z0-9_-]{1,59}',
+    hint: 'Use 2–60 letters, numbers, underscores or hyphens. Start with a letter or number; no spaces.',
+  }),
   f('name', 'Name', 'text', true, { max: 200 }),
 ];
 const geo = [
@@ -92,8 +110,11 @@ const geo = [
 ];
 const group = [
   ...base,
-  f('registrationReference', 'Registration reference', 'text', false),
-  f('formationDate', 'Formation date', 'date', false),
+  f('registrationReference', 'Registration reference', 'text', false, { max: 150 }),
+  f('formationDate', 'Formation date', 'date', false, {
+    notFuture: true,
+    hint: 'Use today or an earlier formation date.',
+  }),
   ref('villageId', 'Village', '/geographical-units'),
 ];
 const facts = [
@@ -203,7 +224,7 @@ export const resources: Resource[] = [
         method: 'PATCH',
       }),
       action('Change status', '/groups/{id}/status-changes', 'GROUP_UPDATE', [
-        select('status', 'Status', ['DRAFT', 'ACTIVE', 'INACTIVE']),
+        select('status', 'Status', ['ACTIVE', 'INACTIVE']),
         version,
         reason,
       ]),
@@ -342,6 +363,7 @@ export const resources: Resource[] = [
     title: 'Banks',
     path: '/banks',
     columns: ['code', 'name', 'active'],
+    filters: [f('includeInactive', 'Include inactive', 'checkbox', false)],
     actions: [action('Create bank', '/banks', 'BANK_MANAGE', bankFields, { organization: true })],
     rowActions: [
       action(
@@ -360,6 +382,7 @@ export const resources: Resource[] = [
     path: '/banks/{bankId}/branches',
     context: ['bankId'],
     columns: ['code', 'name', 'routingReference', 'active'],
+    filters: [f('includeInactive', 'Include inactive', 'checkbox', false)],
     actions: [
       action(
         'Create branch',
@@ -1184,7 +1207,19 @@ export const resources: Resource[] = [
         'Create user',
         '/users',
         'USER_MANAGE',
-        [f('login', 'Login'), f('temporaryPassword', 'Temporary password', 'password'), reason],
+        [
+          f('login', 'Login', 'text', true, {
+            max: 150,
+            pattern: '[A-Za-z0-9][A-Za-z0-9._@+-]{2,149}',
+            hint: 'Use 3–150 characters, starting with a letter or number. No spaces; . _ @ + - are allowed.',
+          }),
+          f('temporaryPassword', 'Temporary password', 'password', true, {
+            max: 200,
+            passwordPolicy: true,
+            hint: 'Use at least 12 characters and no more than 72 UTF-8 bytes.',
+          }),
+          reason,
+        ],
         { organization: true },
       ),
     ],
@@ -1513,3 +1548,18 @@ for (const key of ['loans'])
       resource: 'loan-approval',
       context: { loanId: 'id' },
     });
+
+// Role codes have a stricter server rule than group/bank/geography codes.
+for (const command of resources.find((r) => r.key === 'roles')?.actions ?? []) {
+  command.fields = command.fields.map((field) =>
+    field.key === 'code'
+      ? {
+          ...field,
+          pattern: '[A-Z][A-Z0-9_]{2,59}',
+          hint: 'Use 3?60 uppercase letters, numbers or underscores. Start with a letter.',
+        }
+      : field,
+  );
+}
+resources.find((r) => r.key === 'groups')!.note =
+  'Create a Village in Geography first, then select it when creating the group. A district or block cannot be used as the village.';

@@ -1,0 +1,2608 @@
+{
+  "startedAt": "2026-12-07T02:03:51.923Z",
+  "url": "https://localhost:32775",
+  "fixture": "SAMPLE ONLY — not customer or bank data",
+  "steps": [
+    {
+      "name": "Authentication: bootstrap, forced password change and secure session",
+      "startedAt": "2026-12-07T02:03:52.210Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:03:57.668Z"
+    },
+    {
+      "name": "Geography: full hierarchy and independent second village",
+      "startedAt": "2026-12-07T02:03:57.669Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:01.102Z"
+    },
+    {
+      "name": "Groups: create, edit, activate, deactivate and reactivate",
+      "startedAt": "2026-12-07T02:04:01.102Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:05.936Z"
+    },
+    {
+      "name": "Users and dynamic roles: separate makers, reviewers, Admins, CO and CRP",
+      "startedAt": "2026-12-07T02:04:05.937Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:32.011Z"
+    },
+    {
+      "name": "Members: ten registrations, private contact update, exit/rejoin and history",
+      "startedAt": "2026-12-07T02:04:32.012Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:39.890Z"
+    },
+    {
+      "name": "Bank and branch management",
+      "startedAt": "2026-12-07T02:04:39.890Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:43.207Z"
+    },
+    {
+      "name": "Multiple loans: source terms, schedules and separate Admin activation",
+      "startedAt": "2026-12-07T02:04:43.208Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:50.411Z"
+    },
+    {
+      "name": "Follow-up creation, correction, staff assignment and retained history",
+      "startedAt": "2026-12-07T02:04:50.412Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:51.763Z"
+    },
+    {
+      "name": "Notifications: policy, manual delivery, scheduled enrollment, inbox/read and attempts",
+      "startedAt": "2026-12-07T02:04:51.765Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:54.881Z"
+    },
+    {
+      "name": "Repayment draft cancellation and non-posting boundary",
+      "startedAt": "2026-12-07T02:04:54.883Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:04:56.051Z"
+    },
+    {
+      "name": "Receipt required, real PNG/PDF scan, return/correct/resubmit and rejection",
+      "startedAt": "2026-12-07T02:04:56.052Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:02.273Z"
+    },
+    {
+      "name": "Payment approval and official ledger posting with independent actors",
+      "startedAt": "2026-12-07T02:05:02.274Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:07.277Z"
+    },
+    {
+      "name": "Full reversal: bank proof, second Admin approval and compensating ledger",
+      "startedAt": "2026-12-07T02:05:07.278Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:09.998Z"
+    },
+    {
+      "name": "Replacement and partial repayments settle the approved schedule exactly",
+      "startedAt": "2026-12-07T02:05:09.999Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:24.226Z"
+    },
+    {
+      "name": "Unapplied funds remain separate and prevent premature closure",
+      "startedAt": "2026-12-07T02:05:24.227Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:28.958Z"
+    },
+    {
+      "name": "Bank reconciliation: preview/import, independent matching, unlink/rematch and zero movement difference",
+      "startedAt": "2026-12-07T02:05:28.959Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:34.421Z"
+    },
+    {
+      "name": "Loan closure: eligibility, real bank PDF, three different staff and final immutable state",
+      "startedAt": "2026-12-07T02:05:34.422Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:37.837Z"
+    },
+    {
+      "name": "Reports, audited CSV exports and scoped dashboard",
+      "startedAt": "2026-12-07T02:05:37.838Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:39.307Z"
+    },
+    {
+      "name": "User activation/deactivation and assisted password recovery",
+      "startedAt": "2026-12-07T02:05:39.308Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:44.320Z"
+    },
+    {
+      "name": "Every implemented workspace loads with a valid record context",
+      "startedAt": "2026-12-07T02:05:44.321Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:53.652Z"
+    },
+    {
+      "name": "English/Tamil, light/dark, responsive layout and no sensitive local storage",
+      "startedAt": "2026-12-07T02:05:53.653Z",
+      "status": "PASS",
+      "finishedAt": "2026-12-07T02:05:53.961Z"
+    }
+  ],
+  "requests": [
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/geographical-units",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e9e7fc7f-2406-4442-bf24-4b1d83d64963/status-changes",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=100",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000002/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000005/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000004/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/roles?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/roles/00000000-0000-0000-0000-000000000006/permissions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/c0cba879-b193-4ae2-a563-6d760c77ecde/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/95b344af-a7de-4a1c-8e8d-a31058af0f89/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/592f038a-f412-43ed-9ba6-3546c62bf3de/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/c6782d99-38d4-450d-a182-7d4740429a5b/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/7dacc50d-1a61-477a-8742-7298265d86d3/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/2824a062-7804-4267-9171-91a969c238d6/role-assignments",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/groups",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/groups",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312",
+      "status": 404,
+      "expected": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/members",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/members?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PUT",
+      "path": "/members/42a8e7ef-2723-435e-acfd-fdbc6b53d471/contacts",
+      "status": 204,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/memberships",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/memberships?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/memberships/9b75d89f-ff01-4ee0-84af-49f0c90d4b47/exit",
+      "status": 204,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/memberships",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/members?groupId=e7f06dde-265b-4ded-8553-f1082fce9312",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/members/42a8e7ef-2723-435e-acfd-fdbc6b53d471",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/banks",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/banks/10187e93-06b1-459f-a47f-0169d7c75143/branches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/banks/10187e93-06b1-459f-a47f-0169d7c75143",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks?size=20&page=0&includeInactive=true",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/banks/10187e93-06b1-459f-a47f-0169d7c75143",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks/10187e93-06b1-459f-a47f-0169d7c75143/branches?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/branches/1f207e32-93f5-4af7-a980-be3288107bf5",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/banks/10187e93-06b1-459f-a47f-0169d7c75143/branches?size=20&page=0&includeInactive=true",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "PATCH",
+      "path": "/branches/1f207e32-93f5-4af7-a980-be3288107bf5",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/loans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/schedule-versions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/allocation-settings",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/approvals",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312/loans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/schedule-versions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/allocation-settings",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/approvals",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/groups/e9e7fc7f-2406-4442-bf24-4b1d83d64963/loans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/25f657f7-562c-482b-8bc1-eabc7a1f8021/schedule-versions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/25f657f7-562c-482b-8bc1-eabc7a1f8021/allocation-settings",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/25f657f7-562c-482b-8bc1-eabc7a1f8021/approvals",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-installments",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-crp",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "status": 404,
+      "expected": 404,
+      "code": "NOT_FOUND"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/followups",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/followups?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/followups/ef7c447a-efa5-4f97-8655-1fb1b045003b/revisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/followups/ef7c447a-efa5-4f97-8655-1fb1b045003b/revisions",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-policies",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-runs",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/notifications",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-co",
+      "method": "GET",
+      "path": "/notifications?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-co",
+      "method": "POST",
+      "path": "/notifications/06a2a5ef-93a6-4384-ad00-2dae2e09991f/read",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-schedules/c0cba879-b193-4ae2-a563-6d760c77ecde/INSTALLMENTS",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reminder-schedule-attempts",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/f069bba5-5279-4002-a1bf-36138135c7c4/cancellation",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/submissions",
+      "status": 400,
+      "expected": 400,
+      "code": "INVALID_REQUEST"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence/92e20c95-a4d7-46f9-96f7-a5b3ec56a4e8/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-submissions/e1d8c9c5-9de5-4004-909e-2076f5fbc621/verification-decisions",
+      "status": 403,
+      "expected": 403,
+      "code": "SELF_REVIEW_DENIED"
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/e1d8c9c5-9de5-4004-909e-2076f5fbc621/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/revisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence-requirement",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence/22f6c8e1-de16-49d7-8e6c-18fdc622241d/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/6a50397b-b860-4098-bdf9-21cbfa7968d1/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/0c03c35e-ab63-43ad-be23-9dc5d529e93c/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/1d0c40ff-85d9-49ec-b3b0-83ddb667fb69/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/1d0c40ff-85d9-49ec-b3b0-83ddb667fb69/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/1d0c40ff-85d9-49ec-b3b0-83ddb667fb69/evidence/a4aa0bc3-d10e-4365-8057-712383173851/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/1d0c40ff-85d9-49ec-b3b0-83ddb667fb69/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/1d0c40ff-85d9-49ec-b3b0-83ddb667fb69/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/allocation-previews",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/allocation-plans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/repayment-submissions?status=VERIFIED&size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/approval-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests/90eeb58f-fd6b-49c1-902e-7d0bd5b6187e/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests/90eeb58f-fd6b-49c1-902e-7d0bd5b6187e/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests/90eeb58f-fd6b-49c1-902e-7d0bd5b6187e/evidence/b693fac5-a268-4791-a732-808771352db6/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests/90eeb58f-fd6b-49c1-902e-7d0bd5b6187e/decisions",
+      "status": 403,
+      "expected": 403,
+      "code": "INDEPENDENT_ADMIN_REQUIRED"
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests/90eeb58f-fd6b-49c1-902e-7d0bd5b6187e/decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/7e177d12-372c-4bf7-80b6-11b8f7f2b7d9/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/7e177d12-372c-4bf7-80b6-11b8f7f2b7d9/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/7e177d12-372c-4bf7-80b6-11b8f7f2b7d9/evidence/f579c0a2-a864-4600-8798-b3c86c76d3f4/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/7e177d12-372c-4bf7-80b6-11b8f7f2b7d9/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/7e177d12-372c-4bf7-80b6-11b8f7f2b7d9/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/fbdd9755-7cef-44ab-aae5-bca429ce2837/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/fbdd9755-7cef-44ab-aae5-bca429ce2837",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/fbdd9755-7cef-44ab-aae5-bca429ce2837/allocation-previews",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/fbdd9755-7cef-44ab-aae5-bca429ce2837/allocation-plans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/repayment-submissions?status=VERIFIED&size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/fbdd9755-7cef-44ab-aae5-bca429ce2837/approval-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/9f106d4a-5b44-41ed-898a-dfe770a7fe93/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/9f106d4a-5b44-41ed-898a-dfe770a7fe93/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/9f106d4a-5b44-41ed-898a-dfe770a7fe93/evidence/65791178-9598-4909-94cc-97022018cd58/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/9f106d4a-5b44-41ed-898a-dfe770a7fe93/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/9f106d4a-5b44-41ed-898a-dfe770a7fe93/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/07c11cc2-369c-4654-86a7-dc7f776dfde9/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/07c11cc2-369c-4654-86a7-dc7f776dfde9",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/07c11cc2-369c-4654-86a7-dc7f776dfde9/allocation-previews",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/07c11cc2-369c-4654-86a7-dc7f776dfde9/allocation-plans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/repayment-submissions?status=VERIFIED&size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/07c11cc2-369c-4654-86a7-dc7f776dfde9/approval-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/3f7b5111-a5bb-492b-8fed-4356c5538f0c/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/3f7b5111-a5bb-492b-8fed-4356c5538f0c/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/3f7b5111-a5bb-492b-8fed-4356c5538f0c/evidence/8d6ec1e5-4a52-4484-bfbb-bad83eb35db2/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/3f7b5111-a5bb-492b-8fed-4356c5538f0c/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/3f7b5111-a5bb-492b-8fed-4356c5538f0c/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/bd594fe8-35e4-487d-8076-f59b7fedf0bf/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/bd594fe8-35e4-487d-8076-f59b7fedf0bf",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/bd594fe8-35e4-487d-8076-f59b7fedf0bf/allocation-previews",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/bd594fe8-35e4-487d-8076-f59b7fedf0bf/allocation-plans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/repayment-submissions?status=VERIFIED&size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/bd594fe8-35e4-487d-8076-f59b7fedf0bf/approval-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/financial-installments",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/repayment-drafts",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/f3b19d84-8f7d-46c0-9cda-7bc05f2f5d52/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/f3b19d84-8f7d-46c0-9cda-7bc05f2f5d52/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/f3b19d84-8f7d-46c0-9cda-7bc05f2f5d52/evidence/7ffe16e0-b43a-41c4-aa3a-60506fa19850/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts/f3b19d84-8f7d-46c0-9cda-7bc05f2f5d52/evidence",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/repayment-drafts?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/repayment-drafts/f3b19d84-8f7d-46c0-9cda-7bc05f2f5d52/submissions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/repayment-submissions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/repayment-submissions/65f7423f-36e7-4cb3-9927-f7a8109b824f/verification-decisions",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/65f7423f-36e7-4cb3-9927-f7a8109b824f",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/65f7423f-36e7-4cb3-9927-f7a8109b824f/allocation-previews",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/65f7423f-36e7-4cb3-9927-f7a8109b824f/allocation-plans",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/repayment-submissions?status=VERIFIED&size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/repayment-submissions/65f7423f-36e7-4cb3-9927-f7a8109b824f/approval-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/financial-summary",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/105807aa-f4a8-4d49-9508-63e214276349/closure-eligibility",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-statement-previews",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-statements",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=100",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/20cbad68-6479-4e02-b45a-db35263102cc/matches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/378abba7-ebff-47a9-8930-5447a642a40a/matches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/ae386602-6b2a-4c9e-9468-5dfe6a5e0e8a/matches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/4fa6764e-9736-45d2-92a9-b934da4e9e4a/matches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/3bf711f7-1400-429f-a0c7-2e53c06dbb69/matches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/20cbad68-6479-4e02-b45a-db35263102cc/matches",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/20cbad68-6479-4e02-b45a-db35263102cc/matches?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/20cbad68-6479-4e02-b45a-db35263102cc/matches/25ff29d5-6708-4cc2-9c69-897a0de6c736/unlinks",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-reconciler",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions/20cbad68-6479-4e02-b45a-db35263102cc/matches",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/reconciliation-summary?from=2026-12-07&to=2026-12-07",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-eligibility",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests/72aafb98-49cf-4ec5-a5e4-e63715a74f77/evidence",
+      "status": 202,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests/72aafb98-49cf-4ec5-a5e4-e63715a74f77/evidence?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests/72aafb98-49cf-4ec5-a5e4-e63715a74f77/evidence/64529df6-949b-4795-a504-08a12081e0ee/security-scan",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-assistant",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests/72aafb98-49cf-4ec5-a5e4-e63715a74f77/verification-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-final-admin",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests/72aafb98-49cf-4ec5-a5e4-e63715a74f77/approval-decisions",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/groups/e7f06dde-265b-4ded-8553-f1082fce9312",
+      "status": 200,
+      "expected": 200,
+      "code": "UAT-G1"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "POST",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/repayment-drafts",
+      "status": 409,
+      "expected": 409,
+      "code": "LOAN_INTAKE_CLOSED"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/reports/loans/exports",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/reports/payments/exports",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-leader",
+      "method": "GET",
+      "path": "/reports/loans",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/users?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/339a0fb5-a2f1-49a0-9928-ae03e2cedb3f/deactivation",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/users?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/339a0fb5-a2f1-49a0-9928-ae03e2cedb3f/activation",
+      "status": 200,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/users?size=20&page=0",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "POST",
+      "path": "/users/339a0fb5-a2f1-49a0-9928-ae03e2cedb3f/password-reset-grants",
+      "status": 201,
+      "via": "browser UI"
+    },
+    {
+      "actor": "uat-recovery",
+      "method": "GET",
+      "path": "/auth/me",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/approval",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/members?groupId=e7f06dde-265b-4ded-8553-f1082fce9312",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/followups",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/closure-requests",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/repayment-submissions/0e268f01-df9a-4d21-b914-823103e62c70/reversal-requests",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-statements",
+      "status": 200,
+      "expected": 200
+    },
+    {
+      "actor": "uat-admin",
+      "method": "GET",
+      "path": "/loans/9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb/bank-transactions",
+      "status": 200,
+      "expected": 200
+    }
+  ],
+  "snapshots": {
+    "initial": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "0.00",
+      "appliedTotal": "0.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "1000.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "0.00"
+    },
+    "cancelled-draft": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "0.00",
+      "appliedTotal": "0.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "1000.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "0.00"
+    },
+    "rejected-payment": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "0.00",
+      "appliedTotal": "0.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "1000.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "0.00"
+    },
+    "first-approved": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "400.00",
+      "appliedTotal": "400.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "600.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "400.00"
+    },
+    "reversed": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "400.00",
+      "appliedTotal": "0.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "1000.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "400.00",
+      "netReceiptTotal": "0.00"
+    },
+    "partial": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "1050.00",
+      "appliedTotal": "650.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "350.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "400.00",
+      "netReceiptTotal": "650.00"
+    },
+    "fully-paid": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "scheduleVersionId": "38a9d2f9-150c-46f7-aa01-f4113e2237ce",
+      "scheduledTotal": "1000.00",
+      "postedReceiptTotal": "1400.00",
+      "appliedTotal": "1000.00",
+      "unappliedTotal": "0.00",
+      "scheduledUnpaidTotal": "0.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "400.00",
+      "netReceiptTotal": "1000.00"
+    },
+    "unapplied-secondary": {
+      "loanId": "105807aa-f4a8-4d49-9508-63e214276349",
+      "scheduleVersionId": "577930d1-72d4-4c8e-aaf3-f2834ec990ef",
+      "scheduledTotal": "250.00",
+      "postedReceiptTotal": "75.00",
+      "appliedTotal": "50.00",
+      "unappliedTotal": "25.00",
+      "scheduledUnpaidTotal": "200.00",
+      "asOfDate": "2026-12-07",
+      "balanceBasis": "APPROVED_SCHEDULE_MINUS_NET_POSTED_ALLOCATIONS",
+      "bankReconciled": false,
+      "reversedReceiptTotal": "0.00",
+      "netReceiptTotal": "75.00"
+    },
+    "reconciliation": {
+      "loanId": "9a167c1d-4762-4f6c-b52b-dbd8ee20e5cb",
+      "from": "2026-12-07",
+      "to": "2026-12-07",
+      "bankTransactions": 5,
+      "unmatchedBankTransactions": 0,
+      "internalEvents": 5,
+      "unmatchedInternalEvents": 0,
+      "timingDifferences": 0,
+      "bankNetMovement": "1000.00",
+      "internalNetMovement": "1000.00",
+      "periodMovementDifference": "0.00",
+      "status": "PAYMENTS_MATCHED_ONLY",
+      "bankBalanceCertified": false
+    }
+  },
+  "errors": [],
+  "workspaceCoverage": [
+    {
+      "key": "groups",
+      "title": "Groups",
+      "status": "PASS"
+    },
+    {
+      "key": "geography",
+      "title": "Geography",
+      "status": "PASS"
+    },
+    {
+      "key": "members",
+      "title": "Members",
+      "status": "PASS"
+    },
+    {
+      "key": "memberships",
+      "title": "Membership history",
+      "status": "PASS"
+    },
+    {
+      "key": "member-history",
+      "title": "Membership history",
+      "status": "PASS"
+    },
+    {
+      "key": "staff",
+      "title": "Assigned staff",
+      "status": "PASS"
+    },
+    {
+      "key": "banks",
+      "title": "Banks",
+      "status": "PASS"
+    },
+    {
+      "key": "branches",
+      "title": "Branches",
+      "status": "PASS"
+    },
+    {
+      "key": "loans",
+      "title": "Loans",
+      "status": "PASS"
+    },
+    {
+      "key": "terms",
+      "title": "Bank terms",
+      "status": "PASS"
+    },
+    {
+      "key": "schedules",
+      "title": "Loan schedules",
+      "status": "PASS"
+    },
+    {
+      "key": "installments",
+      "title": "Schedule installments",
+      "status": "PASS"
+    },
+    {
+      "key": "settings",
+      "title": "Allocation settings",
+      "status": "PASS"
+    },
+    {
+      "key": "payments",
+      "title": "Payments",
+      "status": "PASS"
+    },
+    {
+      "key": "evidence",
+      "title": "Receipt files",
+      "status": "PASS"
+    },
+    {
+      "key": "revisions",
+      "title": "Payment revisions",
+      "status": "PASS"
+    },
+    {
+      "key": "verification",
+      "title": "Verification",
+      "status": "PASS"
+    },
+    {
+      "key": "approvals",
+      "title": "Final approvals",
+      "status": "PASS"
+    },
+    {
+      "key": "plans",
+      "title": "Allocation plans",
+      "status": "PASS"
+    },
+    {
+      "key": "plan-detail",
+      "title": "Allocation plan detail",
+      "status": "PASS"
+    },
+    {
+      "key": "summary",
+      "title": "Financial summary",
+      "status": "PASS"
+    },
+    {
+      "key": "balances",
+      "title": "Installment balances",
+      "status": "PASS"
+    },
+    {
+      "key": "ledger",
+      "title": "Posted payment ledger",
+      "status": "PASS"
+    },
+    {
+      "key": "reversals",
+      "title": "Reversal requests",
+      "status": "PASS"
+    },
+    {
+      "key": "statements",
+      "title": "Bank reconciliation",
+      "status": "PASS"
+    },
+    {
+      "key": "transactions",
+      "title": "Bank transactions",
+      "status": "PASS"
+    },
+    {
+      "key": "statement-rows",
+      "title": "Statement rows",
+      "status": "PASS"
+    },
+    {
+      "key": "matches",
+      "title": "Match history",
+      "status": "PASS"
+    },
+    {
+      "key": "reconciliation-summary",
+      "title": "Reconciliation summary",
+      "status": "PASS"
+    },
+    {
+      "key": "followups",
+      "title": "Follow-ups",
+      "status": "PASS"
+    },
+    {
+      "key": "followup-history",
+      "title": "Follow-up revisions",
+      "status": "PASS"
+    },
+    {
+      "key": "notifications",
+      "title": "Notifications",
+      "status": "PASS"
+    },
+    {
+      "key": "policy",
+      "title": "Reminder policy",
+      "status": "PASS"
+    },
+    {
+      "key": "runs",
+      "title": "Reminder history",
+      "status": "PASS"
+    },
+    {
+      "key": "reminder-schedules",
+      "title": "Scheduled reminders",
+      "status": "PASS"
+    },
+    {
+      "key": "attempts",
+      "title": "Scheduled reminder attempts",
+      "status": "PASS"
+    },
+    {
+      "key": "closure",
+      "title": "Loan closure",
+      "status": "PASS"
+    },
+    {
+      "key": "users",
+      "title": "Users",
+      "status": "PASS"
+    },
+    {
+      "key": "roles",
+      "title": "Roles",
+      "status": "PASS"
+    },
+    {
+      "key": "assignments",
+      "title": "Role assignments",
+      "status": "PASS"
+    },
+    {
+      "key": "report-loans",
+      "title": "Loan report",
+      "status": "PASS"
+    },
+    {
+      "key": "report-payments",
+      "title": "Payment report",
+      "status": "PASS"
+    },
+    {
+      "key": "group-loans",
+      "title": "Loans",
+      "status": "PASS"
+    },
+    {
+      "key": "loan-payments",
+      "title": "Payments",
+      "status": "PASS"
+    },
+    {
+      "key": "submission-history",
+      "title": "Submission history",
+      "status": "PASS"
+    },
+    {
+      "key": "reversal-proof",
+      "title": "Bank evidence",
+      "status": "PASS"
+    },
+    {
+      "key": "closure-proof",
+      "title": "Bank evidence",
+      "status": "PASS"
+    },
+    {
+      "key": "reconciliation-events",
+      "title": "Unmatched internal events",
+      "status": "PASS"
+    },
+    {
+      "key": "reminder-revisions",
+      "title": "Scheduled reminder revisions",
+      "status": "PASS"
+    },
+    {
+      "key": "reversal-ledger",
+      "title": "Reversal ledger",
+      "status": "PASS"
+    },
+    {
+      "key": "payment-decision",
+      "title": "Payment approval decision",
+      "status": "PASS"
+    },
+    {
+      "key": "loan-approval",
+      "title": "Loan activation decision",
+      "status": "PASS"
+    }
+  ],
+  "finishedAt": "2026-12-07T02:05:53.963Z",
+  "status": "PASS"
+}

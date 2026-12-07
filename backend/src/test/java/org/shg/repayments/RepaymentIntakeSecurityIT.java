@@ -131,6 +131,30 @@ class RepaymentIntakeSecurityIT {
         assertThrows(DataAccessException.class,()->jdbc.update("DELETE FROM loan_closure_decisions WHERE request_id=?",request));
         assertThrows(DataAccessException.class,()->jdbc.update("INSERT INTO repayment_drafts(id,loan_id,created_by) VALUES (?,?,?)",UUID.randomUUID(),loan.id(),rootId));
     }
+    @Test void completedVerificationRejectionDoesNotPermanentlyBlockSettledLoanClosure() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();Draft draft=draft(loan,root);
+        UUID source=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
+        assertTrue(((List<?>)JsonPath.read(body(read(bankPath(loan)+"/closure-eligibility",root,200)),"$.blockers")).contains("UNRESOLVED_REPAYMENT"));
+        long entries=jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class);
+        var rejecting=actor(new Grant(loan.group(),Set.of(Permission.REPAYMENT_VIEW,Permission.REPAYMENT_VERIFY,Permission.REPAYMENT_REJECT)));
+        review(source,rejecting.session(),"REJECTED",2,key(),200);
+        assertTrue(((List<?>)JsonPath.read(body(read(bankPath(loan)+"/closure-eligibility",root,200)),"$.blockers")).isEmpty());
+        requestClosure(loan,0);
+        assertEquals("REJECTED",jdbc.queryForObject("SELECT status FROM repayment_drafts WHERE id=?",String.class,draft.id()));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM payment_verifications WHERE submission_id=? AND verdict='REJECTED'",Integer.class,source));
+        assertEquals(entries,jdbc.queryForObject("SELECT count(*) FROM financial_ledger_entries",Long.class));
+    }
+    @Test void completedFinalAdminRejectionDoesNotBlockClosureButReturnedIntakeStillDoes() throws Exception {
+        var f=closureFixture();var loan=f.posted().source().loan();Draft draft=draft(loan,root);
+        UUID source=UUID.fromString(field(submit(draft,List.of(clean(draft)),key(),201),"$.submissionId"));
+        review(source,reviewer(loan).session(),"VERIFIED",2,key(),200);
+        send(post("/api/v1/repayment-submissions/"+source+"/approval-decisions").header("Idempotency-Key",key()),finalAdmin(loan).session(),finalCommand(null,"REJECTED",0),201);
+        assertTrue(((List<?>)JsonPath.read(body(read(bankPath(loan)+"/closure-eligibility",root,200)),"$.blockers")).isEmpty());
+        Draft pending=draft(loan,root);UUID next=UUID.fromString(field(submit(pending,List.of(clean(pending)),key(),201),"$.submissionId"));
+        review(next,reviewer(loan).session(),"RETURNED_FOR_CORRECTION",2,key(),200);
+        assertTrue(((List<?>)JsonPath.read(body(read(bankPath(loan)+"/closure-eligibility",root,200)),"$.blockers")).contains("UNRESOLVED_REPAYMENT"));
+        send(post(closurePath(loan)).header("Idempotency-Key",key()),root,closureRequest(0),409);
+    }
     @Test void closureEligibilityBlocksUnpaidUnappliedAndUnmatchedFinancialActivity() throws Exception {
         var p=postedFixture(false);var loan=p.source().loan();var eligibility=read(bankPath(loan)+"/closure-eligibility",root,200);
         var blockers=(List<?>)JsonPath.read(body(eligibility),"$.blockers");assertTrue(blockers.contains("SCHEDULE_UNPAID"));assertTrue(blockers.contains("UNAPPLIED_RECEIPTS"));assertTrue(blockers.contains("UNMATCHED_LEDGER_EVENTS"));
