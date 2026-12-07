@@ -147,7 +147,13 @@ export function payload(fields: Field[], group: FormGroup): Data {
                 [type]="field.type === 'money' ? 'text' : (field.type ?? 'text')"
                 [attr.inputmode]="field.type === 'money' ? 'decimal' : null"
                 [formControl]="item(field)"
-                [attr.autocomplete]="field.type === 'password' ? 'new-password' : 'off'"
+                [attr.autocomplete]="
+                  field.type === 'password'
+                    ? field.key === 'currentPassword'
+                      ? 'current-password'
+                      : 'new-password'
+                    : 'off'
+                "
                 [attr.maxlength]="field.max ?? 2000"
               />
             }

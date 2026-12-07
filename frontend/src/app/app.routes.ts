@@ -22,9 +22,24 @@ const passwordChange: CanActivateFn = async () => {
   }
   return session.user() ? true : router.parseUrl('/login');
 };
+const signedOut: CanActivateFn = async () => {
+  const session = inject(Session);
+  const router = inject(Router);
+  try {
+    // Check the browser cookie even when this tab has no in-memory identity.
+    await session.restore();
+  } catch {
+    return true;
+  }
+  if (!session.user()) return true;
+  return router.parseUrl(
+    session.user()?.passwordChangeRequired ? '/change-password' : '/dashboard',
+  );
+};
 export const routes: Routes = [
   {
     path: 'login',
+    canActivate: [signedOut],
     data: { mode: 'login' },
     loadComponent: () =>
       import('./features/authentication/authentication').then((m) => m.Authentication),

@@ -13,6 +13,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class);
     @ExceptionHandler(ApiException.class)
     ProblemDetail application(ApiException error) { return problem(error.status(), error.code(), error.getMessage()); }
 
@@ -46,7 +47,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception error) {
         var result = problem(500, "INTERNAL_ERROR", "The operation could not be completed.");
-        org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class).error("Request failed: type={}, correlationId={}",
+        LOG.error("Request failed: type={}, correlationId={}",
                 error.getClass().getSimpleName(), result.getProperties().get("correlationId"));
         return result;
     }
@@ -55,6 +56,10 @@ public class ApiExceptionHandler {
         var problem = ProblemDetail.forStatusAndDetail(org.springframework.http.HttpStatusCode.valueOf(status), message);
         problem.setProperty("code", code);
         problem.setProperty("correlationId", UUID.randomUUID().toString());
+        if (status >= 400 && status < 500) {
+            LOG.warn("Request rejected: status={}, code={}, correlationId={}",
+                    status, code, problem.getProperties().get("correlationId"));
+        }
         return problem;
     }
 }

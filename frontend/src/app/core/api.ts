@@ -93,9 +93,18 @@ export const sessionInterceptor: HttpInterceptorFn = (request, next) => {
   return next(request.clone({ withCredentials: true })).pipe(
     tap({
       error: (error) => {
+        const passwordCheck =
+          error instanceof HttpErrorResponse &&
+          error.error?.code === 'AUTHENTICATION_FAILED' &&
+          request.method === 'POST' &&
+          (request.url === '/api/v1/auth/password-changes' ||
+            /^\/api\/v1\/users\/[^/]+\/password-reset-grants(?:\/[^/]+\/revocation)?$/.test(
+              request.url,
+            ));
         if (
           error instanceof HttpErrorResponse &&
           error.status === 401 &&
+          !passwordCheck &&
           !['/api/v1/auth/login', '/api/v1/auth/me', '/api/v1/auth/password-resets'].includes(
             request.url,
           )
@@ -146,6 +155,12 @@ export class Api {
 
 export function problem(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
+    if (
+      error.error?.code === 'AUTHENTICATION_FAILED' &&
+      error.url?.includes('/password-reset-grants')
+    ) {
+      return "Your current password could not be verified. Enter the current password of your signed-in account, not the target user's password. You are still signed in.";
+    }
     const codes: Record<string, string> = {
       INVALID_VILLAGE:
         'Select an existing village. Add an area of type Village in Geography before creating a group.',

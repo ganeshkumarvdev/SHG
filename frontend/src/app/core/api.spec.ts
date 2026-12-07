@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { vi } from 'vitest';
 import { Session, money, sessionInterceptor } from './api';
 
 describe('Financial transport', () => {
@@ -60,4 +61,43 @@ describe('Financial transport', () => {
     ]);
     expect(session.can('REPAYMENT_APPROVE', true)).toBe(false);
   });
+  for (const path of [
+    '/api/v1/users/target/password-reset-grants',
+    '/api/v1/users/target/password-reset-grants/grant/revocation',
+    '/api/v1/auth/password-changes',
+  ]) {
+    it('keeps the session after a rejected password check at ' + path, () => {
+      const session = TestBed.inject(Session);
+      session.user.set({ id: 'admin', login: 'admin', passwordChangeRequired: false });
+      session.csrf = { headerName: 'X-CSRF-TOKEN', token: 'session-token' };
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      let rejected = false;
+      TestBed.inject(HttpClient)
+        .post(path, {})
+        .subscribe({ error: () => (rejected = true) });
+      TestBed.inject(HttpTestingController)
+        .expectOne(path)
+        .flush({ code: 'AUTHENTICATION_FAILED' }, { status: 401, statusText: 'Unauthorized' });
+      expect(rejected).toBe(true);
+      expect(session.user()?.id).toBe('admin');
+      expect(session.csrf?.token).toBe('session-token');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  }
+  for (const code of ['SESSION_EXPIRED', 'AUTHENTICATION_REQUIRED']) {
+    it('still clears an invalid session on password recovery for ' + code, () => {
+      const session = TestBed.inject(Session);
+      session.user.set({ id: 'admin', login: 'admin', passwordChangeRequired: false });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const path = '/api/v1/users/target/password-reset-grants';
+      TestBed.inject(HttpClient)
+        .post(path, {})
+        .subscribe({ error: () => {} });
+      TestBed.inject(HttpTestingController)
+        .expectOne(path)
+        .flush({ code }, { status: 401, statusText: 'Unauthorized' });
+      expect(session.user()).toBeNull();
+      expect(navigate).toHaveBeenCalledWith('/login');
+    });
+  }
 });

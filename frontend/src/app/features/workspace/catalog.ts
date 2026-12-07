@@ -1237,7 +1237,7 @@ export const resources: Resource[] = [
         [version, f('currentPassword', 'Your current password', 'password'), reason],
         {
           organization: true,
-          note: 'The reset token is shown once. Share it with the user through your approved private channel; it expires shortly.',
+          note: "Enter your signed-in account's current password, not the target user's password or a new password. The reset token is shown once; share it privately with the user.",
         },
       ),
       action(

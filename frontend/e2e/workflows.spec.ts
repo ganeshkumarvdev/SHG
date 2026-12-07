@@ -36,6 +36,7 @@ const permissions = [
   'REPORT_EXPORT',
   'ROLE_MANAGE',
   'USER_MANAGE',
+  'PASSWORD_RESET_ISSUE',
   'GEOGRAPHY_MANAGE',
   'BANK_MANAGE',
   'FOLLOWUP_RECORD',
@@ -48,8 +49,14 @@ const permissions = [
 
 async function fixture(
   page: Page,
-  overrides: { permission?: string[]; ownSubmission?: boolean } = {},
+  overrides: {
+    permission?: string[];
+    ownSubmission?: boolean;
+    signedOut?: boolean;
+    passwordChangeRequired?: boolean;
+  } = {},
 ) {
+  let signedIn = !overrides.signedOut;
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -57,8 +64,15 @@ async function fixture(
     const paged = (items: unknown[]) =>
       json({ items, page: 0, size: 20, totalElements: items.length });
     if (path.endsWith('/csrf')) return json({ headerName: 'X-CSRF-TOKEN', token: 'test-csrf' });
+    if (path.endsWith('/auth/login')) signedIn = true;
+    if (path.endsWith('/auth/me') && !signedIn)
+      return json({ code: 'AUTHENTICATION_REQUIRED' }, 401);
     if (path.endsWith('/auth/me') || path.endsWith('/auth/login'))
-      return json({ id: userId, login: 'synthetic-test-admin', passwordChangeRequired: false });
+      return json({
+        id: userId,
+        login: 'synthetic-test-admin',
+        passwordChangeRequired: overrides.passwordChangeRequired ?? false,
+      });
     if (path.endsWith('/capabilities'))
       return json({
         asOf: '2026-12-06T00:00:00Z',
@@ -184,7 +198,7 @@ test('private PDF evidence downloads intact without an embedded plugin', async (
 });
 
 test('sign in uses the JSON CSRF header and exposes no stored credentials', async ({ page }) => {
-  await fixture(page);
+  await fixture(page, { signedOut: true });
   await page.goto('/login');
   await page.getByLabel('Login', { exact: true }).fill('synthetic-test-admin');
   await page.getByLabel('Password', { exact: true }).fill('Synthetic-Test-Password-2026');
@@ -196,6 +210,81 @@ test('sign in uses the JSON CSRF header and exposes no stored credentials', asyn
   expect(
     Object.keys(storage).every((k) => ['namma-shg.theme', 'namma-shg.locale'].includes(k)),
   ).toBe(true);
+});
+
+test('existing browser session bypasses sign in without posting another login', async ({
+  page,
+}) => {
+  await fixture(page);
+  const loginRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/auth/login'))
+      loginRequests.push(request.url());
+  });
+  await page.goto('/login');
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  expect(loginRequests).toHaveLength(0);
+});
+
+test('existing temporary-password session goes to password change', async ({ page }) => {
+  await fixture(page, { passwordChangeRequired: true });
+  await page.goto('/login');
+  await expect(page).toHaveURL(/\/change-password$/);
+  await expect(page.getByRole('heading', { name: 'Change password', exact: true })).toBeVisible();
+});
+
+test('wrong Admin password during assisted reset stays signed in and can be corrected', async ({
+  page,
+}) => {
+  await fixture(page);
+  const targetId = '55555555-5555-4555-8555-555555555555';
+  await page.route('**/api/v1/users*', (route) =>
+    route.fulfill({
+      json: {
+        items: [{ id: targetId, login: 'synthetic-assistant', active: true, version: 2 }],
+        page: 0,
+        size: 20,
+        totalElements: 1,
+      },
+    }),
+  );
+  let checks = 0;
+  await page.route('**/password-reset-grants', (route) => {
+    checks++;
+    return route.fulfill(
+      checks === 1
+        ? { status: 401, json: { code: 'AUTHENTICATION_FAILED' } }
+        : {
+            status: 201,
+            json: {
+              grantId: 'synthetic-grant',
+              token: 'SYNTHETIC-RESET-TOKEN',
+              expiresAt: '2026-12-07T12:30:00Z',
+            },
+          },
+    );
+  });
+  await page.goto('/work/users');
+  await page.locator('tbody tr').getByRole('button', { name: /^Open/ }).click();
+  await page.getByRole('button', { name: 'Issue password reset', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const password = dialog.getByLabel('Your current password', { exact: false });
+  await expect(password).toHaveAttribute('autocomplete', 'current-password');
+  await password.fill('Synthetic-Incorrect-Password');
+  await dialog.getByLabel('Reason', { exact: false }).fill('Synthetic account recovery');
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Your current password could not be verified',
+  );
+  await expect(page).toHaveURL(/\/work\/users$/);
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
+  await password.fill('Synthetic-Correct-Password');
+  await dialog.getByRole('button', { name: 'Review', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(dialog.getByRole('status')).toContainText('Saved successfully');
+  expect(checks).toBe(2);
 });
 
 test('group creation reviews details and sends the exact backend contract', async ({ page }) => {
@@ -260,7 +349,7 @@ test('restricted staff receive no Admin controls on direct URLs', async ({ page 
 });
 
 test('language and theme switches preserve active form contents', async ({ page }) => {
-  await fixture(page);
+  await fixture(page, { signedOut: true });
   await page.goto('/login');
   await page.getByLabel('Login', { exact: true }).fill('retained-entry');
   await page.getByRole('button', { name: 'தமிழ்', exact: true }).click();
@@ -380,9 +469,14 @@ test('allocation keeps decimal strings and selected installment identity', async
 
 test('session expiry removes the authenticated workspace', async ({ page }) => {
   await fixture(page);
-  await page.route('**/api/v1/loans?*', (route) =>
-    route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } }),
+  let expired = false;
+  await page.route('**/api/v1/auth/me', (route) =>
+    expired ? route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } }) : route.fallback(),
   );
+  await page.route('**/api/v1/loans?*', (route) => {
+    expired = true;
+    return route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } });
+  });
   await page.goto('/work/loans');
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
@@ -392,9 +486,14 @@ test('expired commands close private review dialogs before returning to login', 
   page,
 }) => {
   await fixture(page);
-  await page.route('**/api/v1/notifications/*/read', (route) =>
-    route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } }),
+  let expired = false;
+  await page.route('**/api/v1/auth/me', (route) =>
+    expired ? route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } }) : route.fallback(),
   );
+  await page.route('**/api/v1/notifications/*/read', (route) => {
+    expired = true;
+    return route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } });
+  });
   await page.route('**/api/v1/notifications?*', (route) =>
     route.fulfill({ json: { items: [{ id: 'notice', kind: 'DUE' }], totalElements: 1 } }),
   );
