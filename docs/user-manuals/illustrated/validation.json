@@ -1,0 +1,16 @@
+[
+  {
+    "manual": "NAMMASHG_ADMIN_MANUAL",
+    "pages": 35,
+    "tasks": 32,
+    "bookmarks": 34,
+    "checks": "Sequential tasks; result on same page; no text beyond margins; selectable text; heading bookmarks"
+  },
+  {
+    "manual": "NAMMASHG_ALL_USERS_MANUAL",
+    "pages": 25,
+    "tasks": 22,
+    "bookmarks": 24,
+    "checks": "Sequential tasks; result on same page; no text beyond margins; selectable text; heading bookmarks"
+  }
+]

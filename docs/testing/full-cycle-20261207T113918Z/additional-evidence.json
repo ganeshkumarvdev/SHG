@@ -1,0 +1,27 @@
+{
+  "startedAt": "2026-12-07T11:49:29.297Z",
+  "checks": [
+    {
+      "name": "Dynamic custom role create, edit, disable and reenable",
+      "status": "PASS"
+    },
+    {
+      "name": "Byte-exact protected PDF download and rendered PNG preview",
+      "status": "PASS"
+    },
+    {
+      "name": "Missing CSRF token is denied for an authenticated mutation",
+      "status": "PASS"
+    },
+    {
+      "name": "Signed-out protected API and logout lifecycle",
+      "status": "PASS"
+    },
+    {
+      "name": "PWA registration, public-only caching and offline shell",
+      "status": "PASS"
+    }
+  ],
+  "status": "PASS",
+  "finishedAt": "2026-12-07T11:49:34.261Z"
+}

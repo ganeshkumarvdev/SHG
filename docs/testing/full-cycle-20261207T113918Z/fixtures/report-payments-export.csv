@@ -1,0 +1,8 @@
+﻿"submission_id","loan_id","group_id","group_code","group_name","payment_date","submitted_amount","status","current_submission","currently_effective_posted","as_of_date"
+"80127dc9-8d82-4000-ae1d-570b0bd0f95e","470c6dc8-ceaa-4148-b179-861bf9f1293e","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","75.00","APPROVED","true","true","2026-12-07"
+"6d1cd1aa-272b-4a29-a7c6-c41605e396ef","23a03043-368b-4af6-9449-7d3c447eab59","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","350.00","APPROVED","true","true","2026-12-07"
+"ca64cf31-5cce-4e4a-a05c-104743ede30f","23a03043-368b-4af6-9449-7d3c447eab59","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","250.00","APPROVED","true","true","2026-12-07"
+"d138a260-12fa-46c5-84dd-ecda64fbd365","23a03043-368b-4af6-9449-7d3c447eab59","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","400.00","APPROVED","true","true","2026-12-07"
+"33664d22-3162-44f1-88f8-b2799f2dfec4","23a03043-368b-4af6-9449-7d3c447eab59","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","400.00","REVERSED","true","false","2026-12-07"
+"2147c3b0-e544-4dc7-9e78-52ea6a44389f","23a03043-368b-4af6-9449-7d3c447eab59","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","51.00","REJECTED","true","false","2026-12-07"
+"874b3115-1a10-468b-a3d4-154f22bb11b7","23a03043-368b-4af6-9449-7d3c447eab59","7d767379-72c5-43f7-88e7-afae059208d5","UAT-G1","Sample Women SHG One Updated","2026-12-07","50.00","RETURNED_FOR_CORRECTION","false","false","2026-12-07"

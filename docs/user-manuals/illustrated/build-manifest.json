@@ -1,0 +1,41 @@
+{
+  "sourceReport": "docs\\testing\\full-cycle-20261207T113918Z",
+  "taskCounts": {
+    "NAMMASHG_ADMIN_MANUAL": 32,
+    "NAMMASHG_ALL_USERS_MANUAL": 22
+  },
+  "screenshotFiles": [
+    "approved-ledger.png",
+    "final-dashboard.png",
+    "groups.png",
+    "login.png",
+    "manual-approvals-Final-Admin-decision.png",
+    "manual-assignments-Assign-role.png",
+    "manual-branches-Create-branch.png",
+    "manual-closure-Final-Admin-closure-decision.png",
+    "manual-evidence-Upload-receipt.png",
+    "manual-followups-Record-follow-up.png",
+    "manual-geography-Create-area.png",
+    "manual-groups-Create-group.png",
+    "manual-loans-Activate-loan.png",
+    "manual-loans-Register-loan.png",
+    "manual-members-Register-member.png",
+    "manual-payments-Correct-payment.png",
+    "manual-payments-Record-payment.png",
+    "manual-payments-Submit-payment.png",
+    "manual-plans-Prepare-allocation-plan.png",
+    "manual-policy-Configure-reminders.png",
+    "manual-report-payments-Export-CSV.png",
+    "manual-reversals-Decide-reversal.png",
+    "manual-roles-Set-permissions.png",
+    "manual-schedules-Capture-bank-schedule.png",
+    "manual-statements-Import-statement.png",
+    "manual-transactions-Match-bank-transaction.png",
+    "manual-users-Create-user.png",
+    "manual-users-Issue-password-reset.png",
+    "manual-verification-Review-payment.png",
+    "mobile-tamil-dark.png",
+    "receipt-image-preview.png"
+  ],
+  "data": "Synthetic training records only"
+}

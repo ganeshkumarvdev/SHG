@@ -149,6 +149,27 @@ The timer runs at 02:30 **server-local timezone**, with a small randomized delay
 
 ## 7. Restore drill and recovery
 
+### Existing Admin account credential recovery
+
+When no authorized web administrator can recover an existing Admin, the VPS operator may run the reviewed `recover-admin.py` locally. This is separate from database restoration and from `bootstrap`, which intentionally refuses a nonempty account store.
+
+Copy the helper from this repository to `/home/agent/SHG/recover-admin.py` using the operator's normal password-authenticated SSH/SCP path. The restricted CI key cannot upload files or run this command. On the VPS:
+
+```bash
+cd /home/agent/SHG
+python3 recover-admin.py
+```
+
+Use AlmaLinux 8's Python 3 and Docker access to the existing `nammashg-prod-backend-1` container/image. No host bcrypt module, JDK or package installation is needed. The helper copies the deployed application archive into a private temporary directory, extracts its Spring Security crypto library and removes that archive. It runs the embedded Java 17 helper in the same local backend image with no network, a read-only filesystem, an unprivileged user, no capabilities, a 128 MiB memory limit and container logging disabled. Only public helper code and the crypto library are mounted; SELinux labeling applies only to that temporary directory. The password is passed through stdin and the bcrypt hash is captured in memory. No application or database secret file is read.
+
+Enter the existing Admin login, a non-secret incident reason and a new temporary password twice, then type `RECOVER` to confirm the displayed operation. Never put a password in shell arguments, chat, CI variables or a SQL snippet. The script validates bcrypt cost 12 compatibility and sends only the hash through psql stdin. It does not install an extension, change schema, alter permissions, activate disabled users or touch financial records. The adjacent `RecoveryPasswordHasher.java` is the source of the embedded class, compiled with `javac --release 17` against the deployed crypto library. Changing that source requires rebuilding the embedded class.
+
+The target must already be active and have an effective organization assignment granting `ROLE_MANAGE`. Under the privileged-write lock, the credential, password-change flag and authorization/record versions update atomically with an `ADMIN_OPERATOR_RECOVERY` audit entry. Its actor is NULL because this is a server operator action, not an authenticated application user; the local operator and previous non-secret account versions are retained. Old sessions and outstanding target/issuer reset grants become unusable through version checks. No application restart is needed.
+
+Sign in with the new temporary password and complete the required password change. Do not reuse a password exposed during the incident. If the helper cannot confirm success, inspect account state and the operator audit before retrying; do not rerun bootstrap or reset the database. This changes credentials only; missing role permissions need a separate reviewed correction after access is restored.
+
+Verification on 7 December 2026 used the backend Java 17 runtime image and its own Spring crypto library without host bcrypt, plus a disposable PostgreSQL 17 database with every application migration. Checks covered bcrypt compatibility, forced password change, version/session invalidation, retained role grants, operator audit, quoted reasons, atomic rollback on audit failure, and rejection of missing/inactive/non-organization-admin targets. No VPS customer data was used. The superseded host-crypt implementation refused to run on the target AlmaLinux build; that refusal made no database changes.
+
 List snapshots through the configured Restic environment and select an explicit ID, then run:
 
 ```bash

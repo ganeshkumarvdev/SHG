@@ -226,8 +226,15 @@ async function command(a, resourceKey, actionLabel, values = {}, options = {}) {
   await a.page.getByRole('button', { name: actionLabel, exact: true }).click();
   const dialog = a.page.getByRole('dialog');
   for (const field of action.fields) await fill(dialog, field, values[field.key]);
+  if (process.env.SHG_MANUAL_SCREENSHOTS === '1') {
+    await dialog.locator('mat-dialog-content').evaluateAll(nodes => nodes.forEach(n => n.scrollTop = 0));
+    await a.page.screenshot({ path: join(output, 'screenshots', 'manual-' + resourceKey + '-' + actionLabel.replace(/[^a-zA-Z0-9]/g, '-') + '.png'), animations: 'disabled' });
+  }
   await dialog.getByRole('button', { name: 'Review', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Confirm', exact: true })).toBeVisible();
+  if (process.env.SHG_MANUAL_SCREENSHOTS === '1' && resourceKey === 'groups' && actionLabel === 'Create group') {
+    await a.page.screenshot({ path: join(output, 'screenshots', 'manual-review-confirm.png'), animations: 'disabled' });
+  }
   const substitutions = { ...context, ...row };
   for (const [key, value] of Object.entries(values))
     if (key.startsWith('$')) substitutions[key.slice(1)] = value;
@@ -279,7 +286,7 @@ async function run(a, resource, action, values = {}, options = {}) {
   return command(a, resource, action, { reason, ...values }, options);
 }
 async function shot(a, name) {
-  await a.page.screenshot({ path: join(output, 'screenshots', name + '.png'), fullPage: true });
+  await a.page.screenshot({ path: join(output, 'screenshots', name + '.png'), fullPage: true, animations: 'disabled' });
 }
 async function proof(name, amount, pdf = false) {
   const page = await browser.newPage({ viewport: { width: 720, height: 440 } });
