@@ -62,31 +62,27 @@ In active development. The features above describe the intended system scope; im
 <img width="1919" height="960" alt="Screenshot 2026-12-29 092539" src="https://github.com/user-attachments/assets/7b268c54-d908-4227-bb3d-6ef708de2935" />
 
 
-<!--
+
 ### Dashboard
-![SHG Dashboard](screenshots/dashboard.png)
+
 <img width="1919" height="950" alt="Screenshot 2026-12-29 092557" src="https://github.com/user-attachments/assets/4ca9159d-8627-4a84-940c-4127faaffc1a" />
 
 
 ### SHG & Member Management
-![SHG Management](screenshots/shg-management.png)
+
 <img width="1919" height="958" alt="Screenshot 2026-12-29 092605" src="https://github.com/user-attachments/assets/4d019e22-339b-4b4a-a48e-9efa6d07489c" />
 
 
 ### Bank Loan & Repayment Tracking
-![Loan Management](screenshots/loan-management.png)
+
 <img width="1919" height="954" alt="Screenshot 2026-12-29 092623" src="https://github.com/user-attachments/assets/6bf6e5bf-5ebc-418c-a7bf-6bde2ac85037" />
 
 
-### Payment Approval Workflow
-![Payment Approval](screenshots/payment-approval.png)
+
 <img width="1919" height="955" alt="Screenshot 2026-12-29 092656" src="https://github.com/user-attachments/assets/fe316d4e-a549-409a-94de-386f33ac3e27" />
 <img width="1919" height="957" alt="Screenshot 2026-12-29 092642" src="https://github.com/user-attachments/assets/6d020f08-943b-4018-90ee-7dfa00b2eae1" />
 <img width="1919" height="955" alt="Screenshot 2026-12-29 092636" src="https://github.com/user-attachments/assets/696bb53a-9142-4e16-adc5-ae044983084d" />
 <img width="1919" height="956" alt="Screenshot 2026-12-29 092630" src="https://github.com/user-attachments/assets/011d6e87-b4f5-4d18-a69b-09485d49e149" />
 
 
-### Reports
-![Financial Reports](screenshots/reports.png)
--->
 
